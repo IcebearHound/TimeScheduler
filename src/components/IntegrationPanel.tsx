@@ -1,5 +1,5 @@
 import { aiModelSuggestions } from '../integrations/aiPresets'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import useAgentHistory, { AgentMessage } from '../stores/agentHistoryStore'
 import AgentChoices from './AgentChoices'
@@ -14,7 +14,7 @@ import { AIProfiles, loadAIProfiles, requestBrowserAgent, saveAIProfiles } from 
 import useUIStore from '../stores/uiStore'
 import useLayoutStore from '../stores/layoutStore'
 import { navigateToEvent } from '../utils/navigation'
-import { Paperclip, FileText, X, Download, Globe, History, Plus, ArrowUp, ChevronDown, Settings2, Square, Info } from 'lucide-react'
+import { Paperclip, FileText, X, Download, Globe, History, Plus, ArrowUp, ArrowLeft, ChevronDown, Settings2, Square, Info } from 'lucide-react'
 import { AgentAttachment, attachmentsSchema } from '../integrations/attachments'
 import { agentFileAccept, readAgentFile } from '../utils/agentFiles'
 import { AgentWebPage } from '../integrations/agentArtifacts'
@@ -42,7 +42,21 @@ export default function IntegrationPanel() {
   const [requestStage, setRequestStage] = useState('正在处理…')
   const fileInput = useRef<HTMLInputElement>(null)
   const extras = useRef<HTMLDivElement>(null)
-  useDismissiblePanel(extras, !historyOpen && (!!composerMenu || configOpen), () => { setComposerMenu(null); setConfigOpen(false) })
+  const settingsView = useRef<HTMLDivElement>(null)
+  const promptInput = useRef<HTMLTextAreaElement>(null)
+  const focusPromptAfterConfiguration = useRef(false)
+  const conversationVisible = !historyOpen && !configOpen
+  const closeConfiguration = () => {
+    focusPromptAfterConfiguration.current = true
+    setConfigOpen(false)
+  }
+  useLayoutEffect(() => {
+    if (!conversationVisible || !focusPromptAfterConfiguration.current) return
+    focusPromptAfterConfiguration.current = false
+    promptInput.current?.focus({ preventScroll: true })
+  }, [conversationVisible])
+  useDismissiblePanel(extras, conversationVisible && !!composerMenu, () => setComposerMenu(null))
+  useDismissiblePanel(settingsView, configOpen && !historyOpen, closeConfiguration)
   const configIdentity = useRef('')
   const controller = useRef<AbortController | null>(null), alive = useRef(true), bottom = useRef<HTMLDivElement>(null)
   const chosenModel = (id: string, defaultModel: string) => { const saved = useConversation.getState().models[id]; return saved?.defaultModel === defaultModel ? saved.chosenModel : defaultModel }
@@ -133,7 +147,7 @@ export default function IntegrationPanel() {
     </div>
     {history.storageError && <p role="alert" className="px-3 text-xs text-rose-600">{history.storageError}</p>}
     {historyOpen && <AgentHistoryPanel threads={history.threads} activeId={active.id} onSelect={switchThread} onRename={history.renameThread} onClose={() => setHistoryOpen(false)} onDelete={id => { history.deleteThread(id); if (id === active.id) useConversation.setState({ attachments: [], webPages: [], proposal: null }) }} />}
-    <div className={(historyOpen ? "hidden " : "") + "min-h-0 flex-1 space-y-3 overflow-y-auto p-3"} aria-label="Agent 对话" aria-live="polite">
+    <div className={(conversationVisible ? "" : "hidden ") + "min-h-0 flex-1 space-y-3 overflow-y-auto p-3"} aria-label="Agent 对话" aria-live="polite">
       {!messages.length && <div className="space-y-3 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800"><p>查询日程、安排事件，或导入课程表。</p><p className="text-xs text-slate-500">查询先给结果再追问；创建或编辑缺少关键信息时会先询问。修改经预览确认后写入，可撤销。</p></div>}
       {messages.map((m, i) => <div key={i} className={`rounded-xl p-3 text-sm ${m.role === 'user' ? 'ml-5 bg-indigo-50 dark:bg-indigo-950' : 'mr-2 bg-slate-50 dark:bg-slate-800'}`}><p className="mb-1 text-xs text-slate-400">{m.role === 'user' ? '你' : 'Agent'}</p><p className="whitespace-pre-wrap break-words">{m.text}</p>{m.role === 'assistant' && !!m.choices?.length && <AgentChoices key={`${active.id}-${i}`} choices={m.choices} disabled={busy || reading || loading || i !== messages.length - 1} onReply={text => void send(text)} />}{m.files?.map((name, index) => <span key={index} className="mt-2 flex items-center gap-1 text-xs text-slate-500"><FileText size={13} className="shrink-0" /><span className="break-all">{name}</span></span>)}{m.generatedFiles?.map((file, index) => <button key={index} className="workspace-button mt-2 flex w-full items-center gap-2 text-left" onClick={() => { try { downloadAgentFile(file) } catch { setError('文件生成失败，请让 Agent 重新生成') } }}><Download size={16} className="shrink-0" /><span className="min-w-0 break-all">下载 {file.name}</span></button>)}{m.ids?.map(id => <button key={id} className="workspace-button mt-2 w-full text-left" onClick={() => jump(id)}>定位：{captureArchive().events.find(e => e.id === id)?.name || '事件已删除'}</button>)}</div>)}
       {proposal && <div className="space-y-2 rounded-xl border p-3 dark:border-slate-700"><h4 className="text-sm font-semibold">即将应用 {proposal.actions.length} 项操作</h4>{proposal.actions.map((a, i) => <details key={i} className="text-xs"><summary className="cursor-pointer py-1">{a.op === 'create_event' ? `新增：${a.event.name}` : a.op === 'create_chain' ? `新建事件链：${a.chain.name}` : a.op === 'set_course_task_rules' ? `编号与跳过规则：${captureArchive().eventChains.find(c => c.id === a.id)?.name || a.id}` : `${a.op === 'delete_event' ? '删除' : '修改'}：${captureArchive().events.find(e => e.id === a.id)?.name || a.id}`}</summary><pre className="whitespace-pre-wrap break-all">{JSON.stringify(a, null, 2)}</pre></details>)}<div className="flex flex-wrap gap-2"><button disabled={busy} className="workspace-button primary" onClick={async () => {
@@ -146,12 +160,16 @@ export default function IntegrationPanel() {
       }}>确认应用到存档</button><button disabled={busy} className="workspace-button" onClick={() => useConversation.setState({ proposal: null })}>取消预览</button></div></div>}
       {busy && <p role="status" className="text-sm text-slate-500">{requestStage}</p>}{error && <p role="alert" className="break-words text-sm text-rose-600">{error}</p>}<div ref={bottom} />
     </div>
-    <div className={"agent-composer " + (historyOpen ? "hidden" : "")}><form className="agent-prompt-card" onSubmit={e => { e.preventDefault(); void send() }}>
+    {configOpen && <div ref={settingsView} className={historyOpen ? 'hidden' : 'agent-settings-view'}>
+      <div className="agent-settings-bar"><button type="button" className="agent-settings-back" aria-label="关闭 API 配置，返回对话" onClick={closeConfiguration}><ArrowLeft size={16} aria-hidden="true" />返回对话</button></div>
+      <div className="agent-settings-scroll"><AISettings onDone={closeConfiguration} /></div>
+    </div>}
+    <div className={"agent-composer " + (conversationVisible ? "" : "hidden")}><form className="agent-prompt-card" onSubmit={e => { e.preventDefault(); void send() }}>
       <input ref={fileInput} aria-label="上传 Agent 附件" type="file" multiple accept={agentFileAccept} className="hidden" disabled={busy || reading} onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; void upload(files) }} />
       {webPages.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-slate-500">网页来源 · {webPages.length} 个</summary><div className="max-h-24 space-y-2 overflow-y-auto py-2">{webPages.map((page, i) => <div key={i} className="break-all"><Globe size={12} className="mr-1 inline" />{(() => { try { const url = publicWebUrl(page.url); return <a href={url} target="_blank" rel="noreferrer" className="text-indigo-500 underline">{page.url}</a> } catch { return <span>{page.url}</span> } })()}<p className={page.error ? 'text-rose-500' : 'text-slate-500'}>{page.error || (page.truncated ? '已读取部分正文（前 2 万字）' : '已读取正文，可继续追问')}</p></div>)}<button type="button" disabled={busy} className="workspace-button" onClick={() => useConversation.setState({ webPages: [] })}>移除网页上下文</button></div></details>}
       {attachments.length > 0 && <div aria-label="对话附件" className="max-h-32 space-y-1 overflow-y-auto">{attachments.map((a, i) => <div key={i} className="flex items-center gap-2 rounded-lg bg-slate-50 px-2 text-xs dark:bg-slate-800"><FileText size={14} className="shrink-0 text-indigo-500" /><span className="min-w-0 flex-1 truncate" title={a.name}>{a.name}</span><button type="button" className="todo-icon-button" disabled={busy || reading} aria-label={`移除附件：${a.name}`} onClick={() => useConversation.setState({ attachments: attachments.filter((_, index) => index !== i) })}><X size={14} /></button></div>)}<p className="text-[10px] text-slate-500">附件随后续消息一起发送，移除后停止附带。</p></div>}
       {reading && <p role="status" className="text-xs text-slate-500">正在读取附件…</p>}
-      <textarea aria-label="发送给 Agent" className="agent-prompt-input" rows={3} value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="询问日程，或描述你的安排…" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229 && !useLayoutStore.getState().isMobile) { e.preventDefault(); void send() } }} />
+      <textarea ref={promptInput} aria-label="发送给 Agent" className="agent-prompt-input" rows={3} value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="询问日程，或描述你的安排…" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229 && !useLayoutStore.getState().isMobile) { e.preventDefault(); void send() } }} />
       <div aria-label="Agent 模型与 API" className="agent-prompt-toolbar">
         <button type="button" disabled={busy || reading} className="agent-icon-button agent-add-button" aria-label="添加附件或导入" aria-expanded={composerMenu === 'attachments'} title="添加附件或导入" onClick={() => { setComposerMenu(composerMenu === 'attachments' ? null : 'attachments'); setConfigOpen(false) }}><Plus size={22} /></button>
         <div className="min-w-0 flex-1" />
@@ -167,7 +185,6 @@ export default function IntegrationPanel() {
 
       <button type="button" className="agent-config-button" disabled={busy || reading} onClick={configure}><Settings2 size={14} />管理 API 配置</button>
     </div>
-    {configOpen && <div className="pt-3"><div className="mb-1 flex justify-end"><button type="button" className="agent-icon-button" aria-label="关闭 API 配置" onClick={() => setConfigOpen(false)}><X size={15} /></button></div><AISettings onDone={() => setConfigOpen(false)} /></div>}
     </div>
     </div>
   </div>

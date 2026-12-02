@@ -76,12 +76,12 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 })
   const event = page.locator('#event-close-test'); await event.scrollIntoViewIfNeeded(); await event.tap()
-  let details = page.locator('[data-mobile-sheet="事件详情与待办"]'); await check(details)
+  let details = page.locator('[data-mobile-sheet="事件详情"]'); await check(details)
   await details.locator('input[type="text"]').first().fill('关闭前的修改已保存')
   await closeTap(details)
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('eventStore')).events[0][1].name), '关闭前的修改已保存')
-  await event.tap(); details = page.locator('[data-mobile-sheet="事件详情与待办"]'); await outside(details)
-  await event.tap(); details = page.locator('[data-mobile-sheet="事件详情与待办"]'); await check(details)
+  await event.tap(); details = page.locator('[data-mobile-sheet="事件详情"]'); await outside(details)
+  await event.tap(); details = page.locator('[data-mobile-sheet="事件详情"]'); await check(details)
   await page.screenshot({ path: resolve(output, 'details.png') })
   await swipe(details.locator('[data-sheet-drag]'), 105); await details.waitFor({ state: 'hidden' })
   // Closing an inner chain editor leaves its parent form and entered text intact.

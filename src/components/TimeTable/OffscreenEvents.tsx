@@ -9,7 +9,11 @@ export default function OffscreenEvents({ date, events, height }: { date: Date; 
   const start = new Date(date); start.setHours(0, 0, 0, 0)
   const end = new Date(start); end.setDate(end.getDate() + 1)
   const dayStart = +start, dayEnd = +end
-  const position = (time: Date) => (Math.max(dayStart, Math.min(dayEnd, +new Date(time))) - dayStart) / (dayEnd - dayStart) * height
+  const position = (time: Date) => {
+    if (+time <= dayStart) return 0
+    if (+time >= dayEnd) return height
+    return (time.getHours() * 60 + time.getMinutes()) / 1440 * height
+  }
   const sorted = useMemo(() => [...events].filter(e => +new Date(e.startTime) < dayEnd && +new Date(e.endTime) > dayStart).sort((a, b) => +new Date(a.startTime) - +new Date(b.startTime)), [events, dayStart, dayEnd])
   useLayoutEffect(() => {
     const layer = ref.current, column = layer?.parentElement
@@ -22,8 +26,8 @@ export default function OffscreenEvents({ date, events, height }: { date: Date; 
       const rect = column.getBoundingClientRect(), viewport = scroll.getBoundingClientRect()
       const headerHeight = header?.getBoundingClientRect().height || 0
       const top = Math.max(0, viewport.top + headerHeight - rect.top), bottom = Math.min(height, viewport.bottom - rect.top)
-      const above = top > 0 ? sorted.filter(e => position(e.startTime) < top + 64) : []
-      const below = bottom < height ? sorted.filter(e => position(e.endTime) > bottom - 64) : []
+      const above = top > 0 ? sorted.filter(e => position(e.startTime) < top - 1) : []
+      const below = bottom < height ? sorted.filter(e => position(e.endTime) > bottom + 1) : []
       // React updates only list membership, never the position of the scrolling layer.
       setHidden(previous => previous.above.length === above.length && previous.below.length === below.length && previous.above.every((e, i) => e === above[i]) && previous.below.every((e, i) => e === below[i]) ? previous : { above, below })
     }

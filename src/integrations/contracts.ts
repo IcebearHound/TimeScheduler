@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import { validReminderTime } from '../utils/reminderTime'
 import { ensureDefaultTaskTypes, migrateLegacyReports, migrateReportNumberAnchors } from '../utils/defaultTaskTypes'
 
 const text = z.string().max(20000)
 const id = z.string().min(1).max(200)
 const date = z.string().datetime({ offset: true })
-const reminder = z.object({ id, time: z.enum(['1w', '3d', '1d', '6h', '2h', '30min', '10min', '5min', '2min', 'at-time']), enabled: z.boolean(), notified: z.boolean() })
+const reminderTime = z.union([z.enum(['1w', '3d', '1d', '6h', '2h', 'at-time']), z.templateLiteral([z.int(), 'min'])]).refine(validReminderTime)
+const reminder = z.object({ id, time: reminderTime, label: z.string().max(100).optional(), enabled: z.boolean(), notified: z.boolean() })
 const properties = z.record(z.string(), text.optional())
 const eventFields = {
   name: z.string().trim().min(1).max(500), description: text.optional(), startTime: date, endTime: date,

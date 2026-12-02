@@ -9,7 +9,8 @@ import { RepositoryProviders, digest } from '../server/providers'
 import { ArchiveBridge } from '../server/bridge'
 import { proposeActions } from '../server/ai'
 import { Snapshot, projectActions, snapshotRevision, validateSnapshot } from '../src/integrations/contracts'
-import { assignmentActions, readAssignmentWorkbook, safeSubmissionLink } from '../src/utils/assignmentTable'
+import { assignmentActions, safeSubmissionLink } from '../src/utils/assignmentTable'
+import { readAssignmentWorkbook } from '../src/utils/assignmentWorkbook'
 
 const date = '2026-09-15T00:00:00.000Z'
 function archive(): Snapshot {
@@ -78,6 +79,38 @@ test('MCP bridge enforces live browser ownership, revision checks, and browser a
   assert.equal((await pending as any).applied, true)
   assert.equal(bridge.read().revision, await snapshotRevision(changed))
   bridge.disconnect(); assert.throws(() => bridge.read(), /未连接/)
+})
+
+test('MCP heartbeat publishes the archive and its revision together', async () => {
+  const bridge = new ArchiveBridge(), original = archive()
+  await bridge.heartbeat('browser', original)
+  const committed = bridge.read()
+  const next = projectActions(original, [add], () => 'new-event')
+  const update = bridge.heartbeat('browser', next)
+  assert.deepEqual(bridge.read(), committed, 'Reads during a heartbeat see the previous consistent archive')
+  const { revision } = await update
+  assert.equal(bridge.read().snapshot.events[0].id, 'new-event')
+  assert.equal(bridge.read().revision, revision)
+  assert.equal(revision, await snapshotRevision(next))
+
+  const inFlight = bridge.heartbeat('browser', next)
+  bridge.disconnect()
+  await assert.rejects(inFlight, /连接已断开/)
+  assert.throws(() => bridge.read(), /未连接/)
+})
+
+test('MCP acknowledgement cannot restore an archive after disconnect', async () => {
+  const bridge = new ArchiveBridge(), initial = archive()
+  const { revision } = await bridge.heartbeat('browser', initial)
+  const pending = assert.rejects(bridge.apply([add], revision), /连接已断开/)
+  const { command } = await bridge.heartbeat('browser', initial)
+  assert.ok(command)
+  const next = projectActions(initial, [add], () => 'new-event')
+  const ack = bridge.acknowledge('browser', command.id, { snapshot: next })
+  bridge.disconnect()
+  await assert.rejects(ack, /操作已过期/)
+  await pending
+  assert.throws(() => bridge.read(), /未连接/)
 })
 
 for (const provider of ['github', 'gitee'] as const) test(`${provider} creates private repository, verifies readback, rejects remote conflicts and public repositories`, async t => {

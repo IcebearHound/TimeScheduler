@@ -1,7 +1,7 @@
 import useEventStore from '../stores/eventStore'
 import useEventGroupStore from '../stores/eventGroupStore'
 import useCloudSyncStore from '../stores/cloudSyncStore'
-import useWorkspaceStore from '../stores/workspaceStore'
+import useAccountDialogStore from '../stores/accountDialogStore'
 import usePersistenceStore from '../stores/persistenceStore'
 import { browserVault } from './browserVault'
 import { CloudAccount, CloudAPIError, cloudEndpoint, completeCloudLogin, ensureCloudRepository, readCloudArchive, refreshCloudAccount, writeCloudArchive } from './cloudAPI'
@@ -26,11 +26,11 @@ export function startAutoSync(): Promise<void> {
       account = await completeCloudLogin() || await browserVault.get<CloudAccount>('account')
       if (account) {
         state({ provider: account.provider, login: account.login, repositoryUrl: account.repositoryUrl, message: '账号已连接，正在同步…' })
-        if (hasCallback) useWorkspaceStore.getState().open('account', account.provider)
+        if (hasCallback) useAccountDialogStore.getState().open(account.provider)
       } else state({ status: 'signed-out', message: '登录后自动同步到你的私有仓库' })
     } catch (e) {
       state({ status: 'error', message: e instanceof Error ? e.message : '登录未完成，请重试' })
-      if (hasCallback) useWorkspaceStore.getState().open('account')
+      if (hasCallback) useAccountDialogStore.getState().open()
     }
     useEventStore.subscribe((next, prev) => { if (next.events !== prev.events || next.eventChains !== prev.eventChains || next.eventTypes !== prev.eventTypes || next.semesterStartDate !== prev.semesterStartDate) later() })
     useEventGroupStore.subscribe((next, prev) => { if (next.groups !== prev.groups || next.groupOrder !== prev.groupOrder) later() })

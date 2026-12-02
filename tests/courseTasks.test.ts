@@ -13,7 +13,8 @@ import { createWeeklyTaskActions, createWeeklyLabActions } from '../src/utils/we
 import { calculateReportDeadline } from '../src/utils/reportDeadline'
 import { buildCourseOverview, sequenceLabel } from '../src/utils/courseOverview'
 import { courseTaskKind } from '../src/utils/courseTasks'
-import { assignmentActions, readAssignmentWorkbook } from '../src/utils/assignmentTable'
+import { assignmentActions } from '../src/utils/assignmentTable'
+import { readAssignmentWorkbook } from '../src/utils/assignmentWorkbook'
 
 const stamp = '2026-09-17T00:00:00Z'
 const now = new Date('2026-09-17T12:00:00+08:00')

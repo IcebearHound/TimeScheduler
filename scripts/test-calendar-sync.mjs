@@ -70,7 +70,7 @@ try {
     assert.ok(feed.includes('UID:caltest@timescheduler'))
     await closeSettings()
     if (width < 500) await page.getByRole('button', { name: '待办', exact: true }).click()
-    else await page.locator('[data-right-sidebar]').getByRole('button', { name: 'TODO', exact: true }).click()
+    else await page.locator('[data-right-sidebar]').getByRole('button', { name: '待办', exact: true }).click()
     const beforeEdit = updates
     await page.locator('[data-todo-event="caltest"]').getByRole('checkbox').click()
     for (let n = 0; n < 50 && updates <= beforeEdit; n++) await page.waitForTimeout(100)

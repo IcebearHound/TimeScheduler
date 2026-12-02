@@ -2,13 +2,13 @@ import ModalShell from './ModalShell'
 /**
  * 搜索对话框 - 支持按名称、属性、时间查找，支持事件链/组/类型
  */
-import React, { useState, useMemo, useEffect, useRef, useDeferredValue } from 'react'
+import React, { useState, useMemo, useRef, useDeferredValue } from 'react'
 import { X, Search as SearchIcon, Star, Link, FolderOpen, Tag } from 'lucide-react'
 import useEventStore from '../stores/eventStore'
 import useEventGroupStore from '../stores/eventGroupStore'
 import useUIStore from '../stores/uiStore'
 import { Event, EventChain, EventGroup, EventType } from '../types/event'
-import { scrollToEventBlock } from '../utils/scrollTarget'
+import { navigateToChain, navigateToEvent, navigateToGroup, navigateToType } from '../utils/navigation'
 import { parseTimeQuery, EN_TO_CN } from '../utils/searchParser'
 
 interface SearchDialogProps {
@@ -24,57 +24,28 @@ export default function SearchDialog({ onClose }: SearchDialogProps) {
   const types = useEventStore(s => s.eventTypes)
   const groups = useEventGroupStore(s => s.groups)
   const eventStore = useEventStore.getState()
-  const setSelectedEvent = useUIStore((state) => state.setSelectedEvent)
-  const setCurrentDate = useUIStore((state) => state.setCurrentDate)
-  const setViewMode = useUIStore((state) => state.setViewMode)
-  const setFlashEventId = useUIStore((state) => state.setFlashEventId)
-  const setIsTypeManagerOpen = useUIStore((state) => state.setIsTypeManagerOpen)
-  const setActiveGroup = useEventGroupStore((state) => state.setActiveGroup)
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
-  }, [onClose])
 
   const handleSelectEvent = (eventId: string) => {
     useUIStore.getState().setSelectedChain(undefined)
-    const event = eventStore.getEvent(eventId)
-    if (event) {
-      setSelectedEvent(eventId)
-      setCurrentDate(new Date(event.startTime))
-      setViewMode('week')
-      scrollToEventBlock(eventId)
-      setFlashEventId(eventId)
-      onClose()
-    }
+    navigateToEvent(eventId, 'week')
+    onClose()
   }
 
   const handleSelectChain = (chainId: string) => {
     useUIStore.getState().setSelectedChain(chainId)
-    const events = eventStore.getEventsByChain(chainId)
-    if (events.length > 0) {
-      setCurrentDate(new Date(events[0].startTime))
-      setSelectedEvent(events[0].id)
-      setViewMode('week')
-      scrollToEventBlock(events[0].id)
-      setFlashEventId(events[0].id)
-    }
+    navigateToChain(chainId, 'week')
     onClose()
   }
 
   const handleSelectGroup = (groupId: string) => {
     useUIStore.getState().setSelectedChain(undefined)
-    setActiveGroup(groupId)
+    navigateToGroup(groupId)
     onClose()
   }
 
   const handleSelectType = (typeId: string) => {
     useUIStore.getState().setSelectedChain(undefined)
-    useUIStore.getState().setTypeToEditId(typeId)
-    setIsTypeManagerOpen(true)
+    navigateToType(typeId)
     onClose()
   }
 

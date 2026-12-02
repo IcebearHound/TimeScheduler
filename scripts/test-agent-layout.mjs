@@ -1,3 +1,4 @@
+import { openAgentFromWorkspace } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -36,8 +37,11 @@ try {
       await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify(result) } }] } })
     })
     await page.goto(`http://127.0.0.1:${server.address().port}/TimeScheduler/`)
-    await page.locator('.app-left-panel.is-closed').waitFor({ state: 'attached' })
-    const openAgent = async () => { if (!await page.getByLabel('发送给 Agent').isVisible()) await page.getByRole('button', { name: mobile ? '日程 Agent' : 'Agent', exact: true }).click() }
+    await page.locator(mobile ? '.mobile-bottom-nav' : '.app-left-panel.is-closed').waitFor({ state: 'attached' })
+    const openAgent = async () => {
+      if (await page.getByLabel('发送给 Agent').isVisible()) return
+      await openAgentFromWorkspace(page, mobile)
+    }
     const count = () => page.evaluate(() => JSON.parse(localStorage.getItem('eventStore'))?.events.length || 0)
     await openAgent()
     await page.locator('[data-agent-window]').waitFor(); assert.equal(await page.getByRole('dialog', { name: '设置', exact: true }).count(), 0)
@@ -90,7 +94,7 @@ try {
     assert.ok(JSON.parse(payloads.at(-1).instruction).conversation.some(m => m.text === '添加实验'))
     assert.equal(await count(), before)
     assert.ok(JSON.parse(payloads.at(-1).instruction).instruction.includes('补充：按这个时间安排'))
-    assert.ok((await page.locator('body').innerText()).includes(mobile ? '10月15日' : '10/15'), 'Creation preview navigates to the planned date')
+    assert.match(await page.locator('[data-calendar-period]').innerText(), /^10月15日/, 'Creation preview navigates to the planned date')
     await page.getByRole('button', { name: '确认应用到存档', exact: true }).click()
     await page.waitForFunction(n => JSON.parse(localStorage.getItem('eventStore')).events.length === n + 1, before)
     await openAgent()
@@ -214,7 +218,7 @@ try {
       await moveTo(width - 20, 'right')
       await page.screenshot({ path: resolve(output, 'docked-right.png') })
       // Sidebar tabs remain usable while the Agent is docked.
-      await page.locator('[data-right-sidebar]').getByRole('button', { name: 'TODO', exact: true }).click()
+      await page.locator('[data-right-sidebar]').getByRole('button', { name: '待办', exact: true }).click()
       await windowBox.waitFor({ state: 'hidden' }); await openAgent()
       await page.getByRole('button', { name: 'Agent 停靠位置', exact: true }).click()
       await page.getByRole('menuitem', { name: '吸附左边栏', exact: true }).click()
@@ -223,6 +227,11 @@ try {
       await openAgent()
       assert.equal(await windowBox.getAttribute('data-agent-dock'), 'left')
       assert.equal(await page.locator('[data-agent-window]').count(), 1, 'Docking preserves one Agent instance')
+      await page.getByRole('button', { name: '分组导航', exact: true }).click()
+      await windowBox.waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: '收起分组面板', exact: true }).waitFor()
+      await page.getByRole('button', { name: '分组导航', exact: true, expanded: true }).click()
+      await openAgent()
     }
     const inputBox = await page.getByLabel('发送给 Agent').boundingBox(), controlsBox = await page.getByLabel('Agent 模型与 API').boundingBox()
     assert.ok(controlsBox.y > inputBox.y)

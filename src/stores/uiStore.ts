@@ -46,7 +46,8 @@ interface UIStore {
   setRightPanelExpanded: (expanded: boolean) => void
 
   isEventPanelOpen: boolean
-  setIsEventPanelOpen: (open: boolean) => void
+  newEventTime?: { start: Date; end: Date }
+  setIsEventPanelOpen: (open: boolean, time?: { start: Date; end: Date }) => void
   isImportDialogOpen: boolean
   setIsImportDialogOpen: (open: boolean) => void
   isConflictDialogOpen: boolean
@@ -186,7 +187,7 @@ const useUIStore = create<UIStore>()(
     setRightPanelExpanded: (expanded) => set({ rightPanelExpanded: expanded }),
 
     isEventPanelOpen: false,
-    setIsEventPanelOpen: (open) => set({ isEventPanelOpen: open }),
+    setIsEventPanelOpen: (open, time) => set({ isEventPanelOpen: open, newEventTime: open ? time : undefined }),
     isImportDialogOpen: false,
     setIsImportDialogOpen: (open) => set({ isImportDialogOpen: open }),
     isConflictDialogOpen: false,

@@ -1,3 +1,4 @@
+import { openAgentFromWorkspace } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -45,7 +46,7 @@ try {
   page.on('pageerror', error => errors.push(error.message)); page.on('request', request => browserRequests.push(request.url()))
   await page.addInitScript(() => { localStorage.setItem('hasSeenWelcomeGuide', 'true'); localStorage.setItem('notificationPromptSeen', 'true') })
   await page.goto(env.APP_URL)
-  await page.getByRole('button', { name: '工具', exact: true }).click(); await page.getByRole('button', { name: 'AI / MCP', exact: true }).click()
+  await openAgentFromWorkspace(page, true)
   await page.getByLabel('API Key', { exact: true }).fill('synthetic-relay-key')
   await page.getByLabel('用自然语言安排日程').fill('添加转发任务')
   await page.getByRole('button', { name: '生成操作预览', exact: true }).click()

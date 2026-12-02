@@ -9,15 +9,13 @@ import useEventStore from '../stores/eventStore'
 import useEventGroupStore from '../stores/eventGroupStore'
 import { Event } from '../types/event'
 import EventContextMenu from './EventContextMenu'
-import { scrollToEventBlock } from '../utils/scrollTarget'
+import { navigateToEvent } from '../utils/navigation'
 import { completionProperties, courseTaskCompleted, courseTaskKind, courseTaskStatus, courseTaskTime, sortedCourseTasks } from '../utils/courseTasks'
 import CourseTaskIcon from './CourseTaskIcon'
 import { buildCourseTaskSchedule } from '../utils/courseTaskSchedule'
 
 export default function TodoView({ embedded = false, onNavigate }: { embedded?: boolean; onNavigate?: () => void }) {
   const setSelectedEvent = useUIStore((s) => s.setSelectedEvent)
-  const setCurrentDate = useUIStore((s) => s.setCurrentDate)
-  const setFlashEventId = useUIStore((s) => s.setFlashEventId)
   const todoHighlightDays = useUIStore((s) => s.todoHighlightDays)
   const setTodoHighlightDays = useUIStore((s) => s.setTodoHighlightDays)
   const todoUpcomingDays = useUIStore((s) => s.todoUpcomingDays)
@@ -156,6 +154,9 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
     { key: 'course', name: '课程任务 · 按时间排序', icon: ListTodo, events: visible(courseEvents), empty: '添加实验课、验收、报告、作业或考试后在此显示。', tone: 'text-indigo-500' },
   ]
 
+  const hasItems = allTodoEvents.length > 0 || courseEvents.length > 0
+  const hasMatches = sections.some(section => section.events.length > 0)
+
   function handleReorder() {
     const ids = [...pinnedEvents, ...highlightEvents, ...upcomingEvents].map(e => e.id)
     reorderTodo(ids)
@@ -257,10 +258,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
   }
 
   function jumpToEvent(event: Event) {
-    scrollToEventBlock(event.id)
-    setFlashEventId(event.id)
-    setCurrentDate(new Date(event.startTime))
-    setSelectedEvent(event.id)
+    navigateToEvent(event.id)
     onNavigate?.()
   }
 
@@ -268,7 +266,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
     <>
     <div
       data-todo-view
-      className={`${embedded ? 'min-h-64' : 'h-full'} todo-view w-full bg-slate-50/60 dark:bg-slate-900 flex flex-col overflow-hidden`}
+      className={`${embedded ? 'min-h-64' : 'h-full'} todo-view w-full flex flex-col overflow-hidden`}
       onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move' }}
       onDrop={(e) => {
         e.preventDefault()
@@ -278,7 +276,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
         }
         setDragId(null); dragIdRef.current = null; setDragPosition(null)
       }}>
-      <div className="flex items-center justify-between p-3 border-b border-slate-200 dark:border-slate-700/60 flex-shrink-0"
+      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700/60 flex-shrink-0"
         onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move' }}
         onDrop={(e) => {
           e.preventDefault(); e.stopPropagation()
@@ -344,9 +342,9 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
         </div>
       </div>
 
-      <div className="shrink-0 space-y-3 px-3 py-3">
+      {hasItems && <div className="shrink-0 space-y-3 px-3 py-3">
         <div className="grid grid-cols-2 gap-2">
-          {statistics.map(item => <div key={item.key} data-todo-stats={item.key} className="min-w-0 rounded-xl border border-indigo-100 bg-white p-2.5 dark:border-slate-700 dark:bg-slate-800">
+          {statistics.map(item => <div key={item.key} data-todo-stats={item.key} className="min-w-0 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-700 dark:bg-slate-800">
             <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{item.name}</p>
             <p className="mt-1 text-[10px] text-slate-500">{item.scope}</p>
             <p className="mt-1 text-xs text-slate-500"><strong className="mr-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{item.events.length - item.completed}</strong>待完成</p>
@@ -357,10 +355,16 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
         <div role="group" aria-label="筛选待办状态" className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
           {([{ id: 'all', name: '全部' }, { id: 'pending', name: '待完成' }, { id: 'completed', name: '已完成' }] as const).map(item => <button key={item.id} aria-pressed={filter === item.id} onClick={() => { setFilter(item.id); setShowAll(false) }} className={`min-h-10 min-w-0 flex-1 rounded-lg px-1 text-xs font-medium transition-colors ${filter === item.id ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'}`}>{item.name}</button>)}
         </div>
-      </div>
+      </div>}
       <div className={`${embedded ? '' : 'min-h-0 flex-1 overflow-y-auto'} space-y-3 px-3 pb-4`}>
-        {allTodoEvents.length === 0 && courseEvents.length === 0 && <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center dark:border-slate-700"><ListTodo size={28} className="mx-auto mb-3 text-indigo-400" /><p className="text-sm font-medium">清单里还没有安排</p><p className="mt-2 text-xs leading-relaxed text-slate-500">在日程中添加事件，或在设置里调整显示范围与来源。</p></div>}
-        {sections.map(section => <section key={section.key} data-todo-section={section.key}
+        {!hasItems && <div className="todo-empty">
+          <span aria-hidden="true"><ListTodo size={25} strokeWidth={1.6} /></span>
+          <h3>清单里还没有安排</h3>
+          <p>{events.size ? '当前范围内没有待办，可以调整天数或来源。' : '近期日程和课程任务会按时间出现在这里。'}</p>
+          {events.size > 0 && <button onClick={() => setShowSettings(true)}>调整显示范围</button>}
+        </div>}
+        {hasItems && !hasMatches && !dragId && <div className="todo-empty"><h3>{filter === 'completed' ? '还没有已完成的事项' : '当前清单已全部完成'}</h3><button onClick={() => setFilter('all')}>查看全部事项</button></div>}
+        {sections.filter(section => dragId || section.events.length > 0).map(section => <section key={section.key} data-todo-section={section.key}
           onDragOver={e => { e.preventDefault(); e.stopPropagation() }}
           onDrop={e => {
             e.preventDefault(); e.stopPropagation()
@@ -424,7 +428,7 @@ function TodoItem({ event, now, sequence, selected, onSelect, onDoubleClick, onT
   const completed = kind ? courseTaskCompleted(event, kind, now) : event.properties.completed === 'true'
   const task = kind ? !['实验课', '考试'].includes(kind) : !!event.properties.taskKind
   const when = kind ? courseTaskTime(event, kind) : task ? new Date(event.endTime) : new Date(event.startTime)
-  const status = kind ? courseTaskStatus(event, kind, now) : completed ? '已完成' : +event.endTime < +now ? (task ? '已逾期' : '已结束') : +event.startTime <= +now ? (task ? '即将截止' : '进行中') : ''
+  const status = kind ? courseTaskStatus(event, kind, now) : completed ? '已完成' : +event.endTime <= +now ? (task ? '已逾期' : '已结束') : +event.startTime <= +now ? (task ? '即将截止' : '进行中') : ''
 
   function fmtDate(d: Date): string {
     const day = (v: Date) => Date.UTC(v.getFullYear(), v.getMonth(), v.getDate())

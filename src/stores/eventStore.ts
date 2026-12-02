@@ -70,6 +70,7 @@ interface EventStore {
 
   addEvent: (event: Omit<Event, 'id' | 'createdAt' | 'updatedAt'>, options?: { groupId?: string }) => Event
   updateEvent: (id: string, updates: Partial<Event>) => void
+  orderEventPriorities: (ids: string[]) => void
   setCourseTaskCompleted: (id: string, completed: boolean) => void
   deleteEvent: (id: string) => void
   deleteEvents: (ids: string[]) => void
@@ -341,6 +342,15 @@ const useEventStore = create<EventStore>()(
 
       set((s) => ({ events: new Map(s.events).set(id, merged) }))
       get().save()
+    },
+
+    orderEventPriorities: (ids) => {
+      const events = new Map(get().events), now = new Date()
+      const ordered = [...new Set(ids)].flatMap(id => events.get(id) || [])
+      if (ordered.length < 2) return
+      get().pushHistory('调整重叠日程优先级', ordered.map(e => ({ type: 'event', id: e.id, name: e.name })))
+      ordered.forEach((e, i) => events.set(e.id, { ...e, priority: ordered.length - i, updatedAt: now }))
+      set({ events }); get().save()
     },
 
     deleteEvent: (id) => {

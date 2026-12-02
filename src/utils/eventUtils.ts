@@ -2,61 +2,27 @@
  * 事件工具函数
  */
 
+import { reminderMinutes } from './reminderTime'
 import { Event, EventConflict } from '../types/event'
 
 export function getConflictingEvents(events: Event[]): EventConflict[] {
-  const conflicts: EventConflict[] = []
-  
-  for (let i = 0; i < events.length; i++) {
-    for (let j = i + 1; j < events.length; j++) {
-      const event1 = events[i]
-      const event2 = events[j]
-      
-      // 检查是否有时间重叠
-      if (eventsOverlap(event1, event2)) {
-        // 查看是否已经存在包含这两个事件的冲突
-        const existingConflict = conflicts.find(c =>
-          c.eventIds.includes(event1.id) && c.eventIds.includes(event2.id)
-        )
-        
-        if (existingConflict) {
-          continue
-        }
-        
-        // 找到所有与这个冲突相关的事件
-        const conflictingIds = [event1.id, event2.id]
-        const conflictingEvents = [event1, event2]
-        
-        for (let k = 0; k < events.length; k++) {
-          if (k !== i && k !== j) {
-            const event3 = events[k]
-            if (
-              eventsOverlap(event1, event3) ||
-              eventsOverlap(event2, event3)
-            ) {
-              conflictingIds.push(event3.id)
-              conflictingEvents.push(event3)
-            }
-          }
-        }
-        
-        const startTime = new Date(
-          Math.max(event1.startTime.getTime(), event2.startTime.getTime())
-        )
-        const endTime = new Date(
-          Math.min(event1.endTime.getTime(), event2.endTime.getTime())
-        )
-        
-        conflicts.push({
-          eventIds: conflictingIds,
-          startTime,
-          endTime,
-          events: conflictingEvents,
-        })
-      }
-    }
+  // Report the exact intervals of simultaneous occupancy. Adjacent end/start
+  // boundaries belong to different intervals, including at midnight.
+  const edges: { at: number; enter: boolean; event: Event }[] = []
+  for (const event of events) {
+    if (!(event.endTime > event.startTime)) continue
+    edges.push({ at: +event.startTime, enter: true, event }, { at: +event.endTime, enter: false, event })
   }
-  
+  edges.sort((a, b) => a.at - b.at)
+  const active = new Map<string, Event>(), conflicts: EventConflict[] = []
+  let previous = 0
+  for (const { at, enter, event } of edges) {
+    if (at > previous && active.size > 1) conflicts.push({
+      eventIds: [...active.keys()], events: [...active.values()], startTime: new Date(previous), endTime: new Date(at),
+    })
+    if (enter) active.set(event.id, event); else active.delete(event.id)
+    previous = at
+  }
   return conflicts
 }
 
@@ -144,18 +110,6 @@ export function getNextReminderTime(event: Event, reminderTime: string): Date | 
 }
 
 export function getReminderMilliseconds(reminderTime: string): number | null {
-  const times: Record<string, number> = {
-    '2min': 2 * 60 * 1000,
-    '5min': 5 * 60 * 1000,
-    '10min': 10 * 60 * 1000,
-    '30min': 30 * 60 * 1000,
-    '2h': 2 * 60 * 60 * 1000,
-    '6h': 6 * 60 * 60 * 1000,
-    '1d': 24 * 60 * 60 * 1000,
-    '3d': 3 * 24 * 60 * 60 * 1000,
-    '1w': 7 * 24 * 60 * 60 * 1000,
-    'at-time': 0,
-  }
-  
-  return times[reminderTime] ?? null
+  const minutes = reminderMinutes(reminderTime)
+  return minutes === null ? null : minutes * 60000
 }

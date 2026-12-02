@@ -57,6 +57,17 @@ try {
       })
       assert.equal(result.position, 'sticky')
       assert.ok(result.errors.every(v => v < 2), JSON.stringify(result))
+      const firstDay = page.locator('[data-day-column]').first()
+      await firstDay.evaluate(async column => {
+        const scroll = column.closest('[data-calendar-scroll]')
+        const header = scroll.querySelector('[data-calendar-header]')?.getBoundingClientRect().height ?? 0
+        // Leave half an hour between the midday event's end and the bottom edge.
+        scroll.scrollTop = 13 * Number(column.dataset.slotHeight) - scroll.clientHeight + header
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+      })
+      const below = firstDay.getByRole('region', { name: '下方未完整显示的事件' })
+      assert.equal(await below.getByRole('button', { name: /事件 0-12/ }).count(), 0)
+      assert.equal(await below.getByRole('button', { name: /事件 0-23/ }).count(), 1)
       await page.mouse.wheel(0, 200)
       await page.screenshot({ path: resolve(output, `${width}-${await page.locator('[data-calendar-header]').count()}.png`) })
     }

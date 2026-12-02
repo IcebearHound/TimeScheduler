@@ -1,0 +1,52 @@
+.event-composer { display: flex; flex-direction: column; width: min(548px, calc(100vw - 32px)); max-height: min(88dvh, 790px); overflow: hidden; border: 1px solid var(--workspace-line); border-radius: 18px; box-shadow: 0 18px 65px #0b183742; color: var(--workspace-text); background: var(--workspace-paper); }
+.composer-heading { display: flex; align-items: center; flex: none; gap: 11px; padding: 16px 22px; border-bottom: 1px solid var(--workspace-line); }
+.composer-symbol, .composer-heading button, .composer-add { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; }
+.composer-symbol { background: var(--workspace-accent-surface); color: var(--workspace-accent-text); }
+.composer-heading h2 { font-weight: 700; font-size: 19px; }
+.composer-heading button { margin-left: auto; color: var(--workspace-secondary); }
+.composer-heading button:hover, .composer-footer button:first-child:hover, .composer-star:hover { background: var(--workspace-muted); }
+.composer-form { display: flex; flex-direction: column; min-height: 0; }
+.composer-body { display: grid; gap: 17px; overflow-y: auto; padding: 17px 24px 23px; }
+.composer-title-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px; }
+.composer-label { display: block; font-size: 13px; font-weight: 650; color: var(--workspace-secondary); }
+.composer-star { display: inline-flex; align-items: center; gap: 5px; min-height: 31px; padding: 0 7px; border-radius: 7px; font-size: 12px; color: var(--workspace-secondary); }
+.composer-star[aria-pressed='true'] { color: #89550b; background: #fff2d4; }
+.dark .composer-star[aria-pressed='true'] { color: #ffda8b; background: #4f3c1f; }
+.composer-title-row > input { grid-column: 1/-1; width: 100%; height: 46px; padding: 0 12px; border: 1px solid var(--workspace-line); border-radius: 8px; font-size: 18px; font-weight: 600; background: var(--workspace-paper); }
+.composer-title-row > input::placeholder { color: var(--workspace-secondary); font-size: 16px; font-weight: 400; }
+.composer-schedule { padding: 0; border: 1px solid var(--workspace-line); border-radius: 11px; background: var(--workspace-panel); }
+.composer-time-toggle { display: flex; align-items: center; gap: 13px; padding: 12px; width: 100%; color: var(--workspace-secondary); text-align: left; }
+.composer-time-toggle:hover { background: var(--workspace-muted); border-radius: inherit; }
+.composer-date-tile { flex: none; width: 44px; overflow: hidden; border-radius: 6px; border: 1px solid var(--workspace-line); text-align: center; background: var(--workspace-paper); }
+.composer-date-tile small { display: block; background: var(--workspace-accent-surface); color: var(--workspace-accent-text); font-size: 10px; font-weight: 650; }
+.composer-date-tile b { display: block; color: var(--workspace-text); line-height: 1.4; font-size: 20px; }
+.composer-time-copy { display: grid; gap: 1px; flex: 1; font-size: 13px; }
+.composer-time-copy strong { color: var(--workspace-text); font-size: 14px; }
+.composer-duration { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.composer-time-fields, .composer-classification { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 12px; }
+.composer-time-fields { padding: 12px; border-top: 1px solid var(--workspace-line); }
+.composer-time-fields label { min-width: 0; font-size: 12px; font-weight: 600; color: var(--workspace-secondary); }
+.composer-time-fields input, .composer-classification select { display: block; width: 100%; min-width: 0; min-height: 39px; margin-top: 5px; padding: 0 7px; border: 1px solid var(--workspace-line); border-radius: 7px; font-size: 13px; color: var(--workspace-text); background: var(--workspace-paper); }
+.composer-classification > * { min-width: 0; }
+.composer-add { margin-top: 5px; flex: none; width: 35px; height: 39px; border: 1px dashed var(--workspace-line); color: var(--workspace-accent-text); }
+.composer-time-fields [role='group'] { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 5px; }
+.composer-time-fields button { min-height: 32px; padding: 0 9px; border: 1px solid var(--workspace-line); border-radius: 6px; background: var(--workspace-paper); color: var(--workspace-secondary); font-size: 12px; }
+.composer-time-fields button[aria-pressed='true'] { background: var(--workspace-accent-surface); border-color: var(--workspace-accent); color: var(--workspace-accent-text); }
+.composer-error, .composer-overlap { font-size: 13px; line-height: 1.5; }
+.composer-error { grid-column: 1/-1; color: #b12e2d; }
+.dark .composer-error { color: #ffaaaa; }
+.composer-schedule > p { margin: 0; padding: 8px 12px; border-top: 1px solid var(--workspace-line); }
+.composer-overlap { display: flex; align-items: flex-start; gap: 7px; border-radius: 0 0 10px 10px; background: #fff7e5; color: #785013; overflow-wrap: anywhere; }
+.composer-overlap svg { margin-top: 2px; flex: none; }
+.dark .composer-overlap { background: #392e1c; color: #f5d49c; }
+.composer-footer { display: flex; justify-content: flex-end; flex: none; gap: 10px; padding: 13px 24px; border-top: 1px solid var(--workspace-line); background: var(--workspace-paper); }
+.composer-footer button { min-height: 39px; padding: 0 18px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+.composer-footer button[type='submit'] { background: var(--workspace-accent); color: white; }
+.composer-footer button[type='submit']:hover { background: #1946b2; }
+html[data-layout='mobile'] .mobile-sheet-legacy > .event-composer > .composer-form { padding: 0; }
+html[data-layout='mobile'] .composer-body { overflow: visible; padding: 10px 16px 16px; gap: 13px; }
+html[data-layout='mobile'] .composer-footer { position: sticky; bottom: 0; padding: 9px 16px; z-index: 1; }
+html[data-layout='mobile'] .composer-footer button { min-height: 44px; }
+html[data-layout='mobile'] .composer-time-fields { grid-template-columns: minmax(0, 1fr); }
+html[data-layout='mobile'] .composer-time-toggle { gap: 8px; }
+html[data-layout='mobile'] .composer-duration svg { display: none; }

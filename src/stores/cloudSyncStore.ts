@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { AccountProvider } from './workspaceStore'
+import { AccountProvider } from './accountDialogStore'
 import { Snapshot } from '../integrations/contracts'
 
 export type CloudStatus = 'signed-out' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'error' | 'conflict'

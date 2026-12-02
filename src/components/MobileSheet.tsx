@@ -85,7 +85,7 @@ export default function MobileSheet({ title, closeLabel, onClose, children, fill
         }}
         onPointerCancel={() => { gesture.current = null; setOffset(0) }}>
         <div className="mobile-sheet-grip" aria-hidden="true" />
-        <div className="flex items-center gap-3"><div className="min-w-0 flex-1"><h2 className="truncate text-base font-semibold">{title}</h2><p className="text-[10px] text-slate-500">下滑顶部或轻点外侧空白关闭</p></div>
+        <div className="flex items-center gap-3"><div className="min-w-0 flex-1"><h2 className="truncate text-base font-semibold">{title}</h2></div>
           <button ref={closeButton} type="button" aria-label={closeLabel || `关闭${title}`} onClick={dismiss} className="mobile-sheet-close"
             onPointerDown={e => { buttonTouch.current = e.isPrimary && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY } : null }}
             onPointerCancel={() => { buttonTouch.current = null }}

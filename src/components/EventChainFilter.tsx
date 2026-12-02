@@ -27,7 +27,7 @@ export default function EventChainFilter({ onContextMenu, editMode, selectedType
     if (editMode && selectedTypes && onToggleSelect) {
       const sel = selectedTypes.has(typeId)
       return (
-        <div className="w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 ${sel ? 'border-accent-500 bg-accent-500' : 'border-slate-300'}">
+        <div className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 ${sel ? 'border-accent-500 bg-accent-500' : 'border-slate-300'}`}>
           {sel && <CheckSquare className="w-3 h-3" style={{ color: 'white' }} />}
         </div>
       )

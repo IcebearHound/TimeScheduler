@@ -70,7 +70,7 @@ try {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('eventStore')).events.find(([id]) => id === 'e3')[1].properties.completed), 'false')
     await page.evaluate(() => window.__restoreFailure())
     await page.locator('table [data-task-lamp="e4"]').click()
-    await page.locator('[data-right-sidebar]').getByRole('button', { name: 'TODO', exact: true }).click()
+    await page.locator('[data-right-sidebar]').getByRole('button', { name: '待办', exact: true }).click()
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('eventStore')).events.find(([id]) => id === 'e4')[1].properties.completed === 'true')
     console.log('PASS: immediate feedback, bounded storage writes, save failure rollback, and close/switch flushes pending single clicks')
   }

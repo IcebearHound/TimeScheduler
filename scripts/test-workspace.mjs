@@ -1,3 +1,4 @@
+import { openAgentFromWorkspace } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,6 +41,8 @@ try {
   browser = await chromium.launch({ headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   const errors = []; page.on('pageerror', e => errors.push(e.message))
+  const spreadsheetRequests = []
+  page.on('request', request => { if (/\/assets\/xlsx-.*\.js$/.test(request.url())) spreadsheetRequests.push(request.url()) })
   await page.addInitScript(() => { localStorage.setItem('hasSeenWelcomeGuide', 'true'); localStorage.setItem('notificationPromptSeen', 'true') })
   await page.goto('http://127.0.0.1:4318/TimeScheduler/')
   await page.getByRole('button', { name: '实验作业', exact: true }).click()
@@ -62,9 +65,11 @@ try {
   await page.getByRole('button', { name: '＋ 添加作业 / 实验', exact: true }).click()
   await page.getByRole('menuitem', { name: '从表格获取', exact: true }).click()
   await page.getByLabel('粘贴任务表格').fill('课程\t名称\t提交链接\n高等数学\t第三次作业\thttps://example.com/updated')
+  assert.equal(spreadsheetRequests.length, 0, 'Viewing and editing course tasks does not download the spreadsheet parser')
   await page.getByRole('button', { name: '预览粘贴内容' }).click()
   const numbering = page.getByRole('button', { name: '不导入编号', exact: true })
-  if (await numbering.isVisible()) await numbering.click()
+  await numbering.click()
+  assert.equal(spreadsheetRequests.length, 1, 'The parser loads once, on the first import')
   await page.getByRole('button', { name: '应用到事件链' }).click()
   await page.getByText('已导入 1 项，可整体撤销', { exact: true }).waitFor()
   let stored = await page.evaluate(() => JSON.parse(localStorage.getItem('eventStore')))
@@ -72,7 +77,7 @@ try {
   await page.screenshot({ path: join(output, 'course-workspace-desktop.png') })
   await page.getByRole('button', { name: '关闭从表格获取' }).click()
   await page.getByRole('button', { name: '收起详情面板' }).click()
-  await page.getByRole('button', { name: 'AI / MCP', exact: true }).click()
+  await openAgentFromWorkspace(page, false)
   await page.getByLabel('AI 服务商').selectOption('custom')
   await page.getByLabel('API 基础地址').fill(`http://127.0.0.1:${mockAI.address().port}/v1`)
   await page.getByLabel('模型名称').fill('synthetic-model')
@@ -84,6 +89,7 @@ try {
   await page.getByRole('button', { name: '连接此存档（允许 MCP 读写）' }).click()
   assert.equal(await page.getByRole('heading', { name: 'GitHub / Gitee 私有仓库同步' }).count(), 0)
   await page.getByText('此存档已连接 · MCP 可读写', { exact: true }).waitFor()
+  await page.getByRole('button', { name: '完成配置', exact: true }).click()
   await page.getByLabel('发送给 Agent').fill('给第三次作业添加备注')
   await page.getByRole('button', { name: '发送' }).click()
   await page.getByRole('button', { name: '确认应用到存档' }).waitFor()
@@ -93,10 +99,15 @@ try {
   await page.getByText('已应用到日程，可整体撤销。', { exact: true }).waitFor()
   assert.equal(aiRequests, 1)
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('eventStore')).events[0][1].properties.notes), 'AI 更新的备注')
-  await page.waitForFunction(() => document.body.innerText.includes('此存档已连接'))
-  // Allow a fresh heartbeat after the UI transaction; get_archive must reflect it before MCP writes.
-  for (let i = 0; i < 30; i++) { const check = JSON.parse((await client.callTool({ name: 'get_archive', arguments: {} })).content[0].text); if (check.snapshot.events[0].properties.notes === 'AI 更新的备注') break; await new Promise(resolve => setTimeout(resolve, 100)) }
-  const read = JSON.parse((await client.callTool({ name: 'get_archive', arguments: {} })).content[0].text)
+  // The bridge must keep running outside the configuration view and receive the new archive.
+  let read
+  for (let i = 0; i < 30; i++) {
+    const response = await client.callTool({ name: 'get_archive', arguments: {} })
+    const current = !response.isError && JSON.parse(response.content[0].text)
+    if (current?.snapshot?.events[0]?.properties?.notes === 'AI 更新的备注') { read = current; break }
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  assert.ok(read, 'After leaving configuration, MCP must observe the AI change in a fresh archive')
   assert.equal(read.snapshot.events[0].name, '第三次作业')
   const now = new Date(), start = new Date(now); start.setHours(0, 0, 0, 0)
   const late = new Date(start); late.setHours(23, 0, 0, 0)

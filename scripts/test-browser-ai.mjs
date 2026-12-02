@@ -1,3 +1,4 @@
+import { openAgentFromWorkspace } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -47,7 +48,7 @@ try {
     })
     const openAI = async () => {
       if (await page.getByLabel('发送给 Agent').isVisible()) return
-      await page.getByRole('button', { name: width < 500 ? '日程 Agent' : 'Agent', exact: true }).click()
+      await openAgentFromWorkspace(page, width < 500)
     }
     const count = () => page.evaluate(() => JSON.parse(localStorage.getItem('eventStore'))?.events.length || 0)
     await page.goto(`http://127.0.0.1:${server.address().port}/TimeScheduler/`)
@@ -59,7 +60,7 @@ try {
         await page.getByRole('button', { name: '选择模型与 API', exact: true }).click()
         await page.getByRole('button', { name: '管理 API 配置', exact: true }).click()
       }
-      await page.getByRole('button', { name: '＋ 添加 API Key', exact: true }).click()
+      if (preset !== 'deepseek') await page.getByRole('button', { name: '＋ 添加 API Key', exact: true }).click()
       await page.getByLabel('AI 服务商').selectOption(preset)
       await page.getByLabel('API Key', { exact: true }).fill('synthetic-api-key')
       await page.getByRole('button', { name: '保存配置', exact: true }).click()
@@ -105,7 +106,7 @@ try {
     await page.getByRole('button', { name: '选择模型与 API', exact: true }).click()
     await page.getByRole('button', { name: '管理 API 配置', exact: true }).click()
     for (let remaining = 3; remaining > 0; remaining--) { await page.getByRole('button', { name: '删除', exact: true }).first().click(); await page.waitForFunction(n => [...document.querySelectorAll('button')].filter(b => b.textContent === '删除').length === n, remaining - 1) }
-    await page.getByRole('button', { name: '关闭 API 配置', exact: true }).click()
+    await page.getByRole('button', { name: '关闭 API 配置，返回对话', exact: true }).click()
     assert.equal(await page.getByRole('button', { name: '发送', exact: true }).isDisabled(), true)
     await page.screenshot({ path: resolve(output, `ai-${width}.png`) })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)

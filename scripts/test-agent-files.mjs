@@ -1,8 +1,10 @@
+import { openAgentFromWorkspace } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
 import { resolve, extname } from 'node:path'
 import { chromium } from 'playwright'
+import AxeBuilder from '@axe-core/playwright'
 
 const output = resolve('test-results/agent-files'); await mkdir(output, { recursive: true })
 const server = createServer(async (req, res) => {
@@ -20,7 +22,8 @@ const browser = await chromium.launch({ headless: true })
 let page
 try {
   for (const width of [1440, 390, 320]) {
-    page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: width < 500 })
+    const context = await browser.newContext({ viewport: { width, height: width === 320 ? 568 : 900 }, hasTouch: width < 500 })
+    page = await context.newPage()
     page.setDefaultTimeout(10000)
     const errors = []; page.on('pageerror', e => errors.push(e.message))
     await page.addInitScript(() => { localStorage.setItem('hasSeenWelcomeGuide', 'true'); localStorage.setItem('notificationPromptSeen', 'true') })
@@ -33,19 +36,36 @@ try {
       await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ intent: 'query', message: '已根据资料生成文件', files: [{ name: '安排.md', content: '# 安排\n周一 19:00 图形学实验' }] }) } }] } })
     })
     await page.goto(`http://127.0.0.1:${server.address().port}/TimeScheduler/`)
-    await page.getByRole('button', { name: width < 500 ? '日程 Agent' : 'Agent', exact: true }).click()
-    const settings = page.getByRole('dialog', { name: '设置', exact: true })
+    await openAgentFromWorkspace(page, width < 500)
+    const agent = page.getByRole('dialog', { name: '日程 Agent', exact: true })
+    const settings = agent.getByRole('region', { name: 'API 配置', exact: true })
+    await settings.waitFor()
+    assert.equal(await agent.getByLabel('发送给 Agent').isVisible(), false, 'Configuration gets the Agent content area rather than sharing the composer')
+    const bounds = await agent.boundingBox(), form = await settings.boundingBox()
+    assert.ok(form.y - bounds.y < 180, 'The setup form begins immediately below the Agent toolbar')
+    const scrollArea = agent.locator('.agent-settings-scroll')
+    if (width === 320) {
+      assert.ok(await scrollArea.evaluate(el => el.scrollHeight > el.clientHeight), 'The setup form has its own scroll area')
+      const edge = await scrollArea.boundingBox()
+      const keyField = await settings.getByLabel('API Key', { exact: true }).boundingBox()
+      assert.ok(keyField.y + keyField.height <= edge.y + edge.height, 'The required key field is immediately visible on a 320px phone')
+    }
+    const accessibility = await new AxeBuilder({ page }).include('#ai-settings').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    assert.deepEqual(accessibility.violations.map(({ id, nodes }) => ({ id, elements: nodes.map(node => node.target) })), [])
+    await page.screenshot({ path: resolve(output, `setup-${width}.png`) })
     await settings.getByLabel('配置名称', { exact: true }).fill('测试配置')
     await settings.getByLabel('API Key', { exact: true }).fill('synthetic')
     await settings.getByRole('button', { name: '保存配置', exact: true }).click()
-    await settings.getByText('已加密保存，可返回 Agent 使用', { exact: true }).waitFor()
+    await settings.getByText('已加密保存，可继续对话', { exact: true }).waitFor()
     await settings.getByText('外部 MCP 连接', { exact: true }).click()
     await settings.getByLabel('本机配对码').waitFor()
     await settings.getByText('网页读取服务', { exact: true }).click()
     await settings.getByLabel('Jina Reader Key').fill('reader-synthetic')
     await settings.getByRole('button', { name: '保存网页密钥', exact: true }).click()
     await settings.getByText('网页读取密钥已加密保存').waitFor()
-    await settings.getByRole('button', { name: '返回 Agent', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await settings.waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '发送给 Agent')
     assert.equal(await page.locator('[data-right-sidebar]').getByText('外部 MCP 连接', { exact: true }).count(), 0)
     const fileInput = page.getByLabel('上传 Agent 附件'), name = '课程.txt'
     await fileInput.setInputFiles([{ name, mimeType: 'text/plain', buffer: Buffer.from('附件内容：周一 19:00 图形学实验') }, { name: '课表.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6AAAAAElFTkSuQmCC', 'base64') }, { name: '课程.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n% synthetic upload fixture') }])
@@ -73,7 +93,8 @@ try {
     assert.equal(await page.getByLabel('发送给 Agent').inputValue(), '继续')
     assert.equal(await page.getByRole('button', { name: '移除附件：重试.txt' }).count(), 1)
     fail = false
-    await page.getByRole('button', { name: '清空对话', exact: true }).click()
+    await page.getByRole('button', { name: '新建对话', exact: true }).click()
+    assert.equal(await page.getByLabel('发送给 Agent').inputValue(), '')
     assert.equal(await page.getByRole('button', { name: /^移除附件：/ }).count(), 0)
     assert.equal(await page.getByRole('button', { name: /^下载 / }).count(), 0)
     const stored = await page.evaluate(() => JSON.stringify(localStorage))
@@ -83,7 +104,7 @@ try {
     await page.screenshot({ path: resolve(output, `${width}.png`) })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     assert.deepEqual(errors, [])
-    await page.close()
+    await context.close()
   }
   console.log('PASS: uploads and retry/removal, reader context and credential isolation, generated file download, MCP configuration location, 1440/390/320px')
 } catch (error) { if (page) await page.screenshot({ path: resolve(output, 'failure.png') }); throw error }

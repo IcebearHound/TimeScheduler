@@ -1,10 +1,10 @@
 import { Github, Cloud } from 'lucide-react'
-import useWorkspaceStore, { AccountProvider } from '../stores/workspaceStore'
+import useAccountDialogStore, { AccountProvider } from '../stores/accountDialogStore'
 
 export default function AccountMenuEntries({ onSelect }: { onSelect: () => void }) {
   const open = (provider: AccountProvider) => {
     onSelect()
-    useWorkspaceStore.getState().open('account', provider)
+    useAccountDialogStore.getState().open(provider)
   }
   return <div className="space-y-0.5 px-4 py-3">
     <p className="mb-2 text-[10px] font-semibold tracking-widest text-slate-400">账号与同步</p>

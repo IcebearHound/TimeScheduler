@@ -8,7 +8,7 @@ function readSource(path: string): string {
 }
 
 test('mobile layout includes safe areas, drawers, bottom sheet, and touch gestures', () => {
-  const styles = readSource('src/index.css')
+  const styles = readSource('src/index.css') + readSource('src/app/workspace.css')
   const eventBlock = readSource('src/components/TimeTable/EventBlockItem.tsx')
   const dayColumn = readSource('src/components/TimeTable/DayColumn.tsx')
 

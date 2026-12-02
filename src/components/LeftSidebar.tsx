@@ -13,6 +13,8 @@ import useEventStore from '../stores/eventStore'
 import useEventGroupStore from '../stores/eventGroupStore'
 import { EventGroup } from '../types/event'
 import EventChainFilter from './EventChainFilter'
+import MobileSheet from './MobileSheet'
+import ModalShell from './ModalShell'
 import EventGroupExportModal from './EventGroupExportModal'
 import GroupLoadConflictModal from './GroupLoadConflictModal'
 import EventChainModal from './EventChainModal'
@@ -24,6 +26,19 @@ import { scrollToEventBlock } from '../utils/scrollTarget'
 const EMOJIS = ['📁', '📚', '📝', '🔬', '💻', '🎯', '🏃', '🎨', '🎵', '💼', '🏠', '❤️', '⭐', '🔥', '💡', '🎓', '📅', '⏰', '🔔', '⚡', '🌟', '🎪', '🏆', '📋', '🔧', '🎯', '✏️', '📖', '🗂️', '📍', '🔖', '💎']
 
 type SectionKey = 'groups' | 'chains' | 'types'
+
+/** Desktop popovers stay near the invoking row; touch uses the same dismissible sheet as group navigation. */
+function GroupPopover({ title, onClose, anchor, layer, children }: {
+  title: string; onClose: () => void; anchor: React.CSSProperties; layer: string; children: React.ReactNode
+}) {
+  const mobile = useLayoutStore(s => s.isMobile)
+  if (mobile) return <MobileSheet title={title} onClose={onClose}><div className="p-3">{children}</div></MobileSheet>
+  return createPortal(<div data-dismiss-layer className={`fixed inset-0 ${layer}`} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="absolute rounded-xl border border-slate-200 bg-white p-2 shadow-overlay dark:border-slate-700 dark:bg-slate-900" style={anchor}>
+      {children}
+    </div>
+  </div>, document.body)
+}
 
 export default function LeftSidebar() {
   const isMobile = useLayoutStore(s => s.isMobile)
@@ -281,11 +296,10 @@ export default function LeftSidebar() {
 
   return (
     <div ref={containerRef} className="sidebar-root h-full w-full bg-white/95 dark:bg-slate-900/95 border-r border-slate-200/60 dark:border-slate-800/60 flex flex-col overflow-hidden">
-      {/* 顶部栏 */}
-      <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200/60 dark:border-slate-800/60 flex-shrink-0">
-        <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">导航</span>
+      {!isMobile && <div className="sidebar-heading">
+        <span>分组导航</span>
         <button aria-label="收起分组面板" onClick={() => setIsLeftSidebarOpen(false)} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-all"><PanelLeftClose className="w-3.5 h-3.5" /></button>
-      </div>
+      </div>}
 
       {isMobile && <div role="tablist" aria-label="分组内容" className="grid shrink-0 grid-cols-3 gap-1 border-b p-2 dark:border-slate-800">{([['groups', '事件组'], ['chains', '事件链'], ['types', '事件类型']] as [SectionKey, string][]).map(([key, label]) => <button key={key} role="tab" aria-selected={mobileSection === key} onClick={() => setMobileSection(key)} className={`rounded-lg text-sm ${mobileSection === key ? 'bg-accent-50 font-semibold text-accent-700 dark:bg-accent-900/30 dark:text-accent-300' : 'text-slate-500'}`}>{label}</button>)}</div>}
       {/* ===== 事件组分区 ===== */}
@@ -465,27 +479,18 @@ export default function LeftSidebar() {
       </div>
 
       {/* 浮动 emoji 面板 */}
-      {showEmojiPicker && createPortal(
-        <div data-dismiss-layer className="fixed inset-0 z-[140]" onClick={() => { setShowEmojiPicker(false); setEditingEmojiGroupId(null) }}>
-          <div className="absolute max-w-[calc(100vw-16px)] p-2 bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-700/60 rounded-xl shadow-overlay"
-            style={{ left: Math.max(8, Math.min(emojiPos.x, window.innerWidth - 340)), top: Math.min(emojiPos.y, window.innerHeight - 260) }}>
-            <div className="grid grid-cols-8 gap-1 w-80">
-              {EMOJIS.map(e => (
-                <button key={e} onClick={() => {
-                  if (editingEmojiGroupId) {
-                    updateGroup(editingEmojiGroupId, { emoji: e })
-                    setEditingEmojiGroupId(null)
-                  } else {
-                    setNewGroupEmoji(e)
-                  }
-                  setShowEmojiPicker(false)
-                }} className="w-9 h-9 text-lg hover:bg-slate-100 dark:hover:bg-slate-700 rounded flex items-center justify-center">{e}</button>
-              ))}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+      {showEmojiPicker && <GroupPopover title="选择分组图标" layer="z-[140]" onClose={() => { setShowEmojiPicker(false); setEditingEmojiGroupId(null) }}
+        anchor={{ left: Math.max(8, Math.min(emojiPos.x, window.innerWidth - 340)), top: Math.min(emojiPos.y, window.innerHeight - 260), width: 340 }}>
+        <div className="grid grid-cols-6 gap-1 desktop:grid-cols-8">
+          {EMOJIS.map((emoji, index) => <button key={index} onClick={() => {
+            if (editingEmojiGroupId) {
+              updateGroup(editingEmojiGroupId, { emoji })
+              setEditingEmojiGroupId(null)
+            } else setNewGroupEmoji(emoji)
+            setShowEmojiPicker(false)
+          }} className="grid min-h-11 place-items-center rounded-lg text-lg hover:bg-slate-100 dark:hover:bg-slate-700">{emoji}</button>)}
+        </div>
+      </GroupPopover>}
 
       {/* 拖动分隔条 */}
       <div onMouseDown={e => startResize(e, 'groups-chains')} className="sidebar-resizer h-[3px] cursor-row-resize hover:bg-accent-300/50 dark:hover:bg-accent-600/30 flex-shrink-0 transition-colors" />
@@ -648,7 +653,7 @@ export default function LeftSidebar() {
 
       {/* 弹窗 — 通过 Portal 渲染到 body 避免 backdrop-blur 堆叠上下文影响 */}
       {deleteConfirm && createPortal(
-        <div data-dismiss-layer className="fixed inset-0 z-[110] flex items-center justify-center" onClick={() => setDeleteConfirm(null)}>
+        <ModalShell title="确认删除" onClose={() => setDeleteConfirm(null)} className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/40">
           <div onClick={e => e.stopPropagation()} className="bg-white dark:bg-slate-900 rounded-2xl shadow-modal dark:shadow-modal-dark border border-slate-200/60 dark:border-slate-700/60 p-5 max-w-sm mx-4">
             <p className="text-sm text-slate-700 dark:text-slate-300 mb-1">确定删除{deleteConfirm.type === 'group' ? '事件组' : '事件链'}？</p>
             <p className="text-xs font-medium text-slate-900 dark:text-white mb-4">「{deleteConfirm.name}」</p>
@@ -659,7 +664,7 @@ export default function LeftSidebar() {
               <button onClick={doConfirmDelete} className="flex-1 px-3 py-2 text-sm bg-red-600 hover:bg-red-700 shadow-sm shadow-red-600/20 text-white rounded-lg">确定删除</button>
             </div>
           </div>
-        </div>,
+        </ModalShell>,
         document.body
       )}
       {showExportModal && createPortal(<EventGroupExportModal groupId={showExportModal} onClose={() => setShowExportModal(null)} />, document.body)}
@@ -672,9 +677,9 @@ export default function LeftSidebar() {
 
       {/* 合并事件组弹窗 */}
       {mergeModal && createPortal(
-        <div data-dismiss-layer className="fixed inset-0 z-[120] flex items-center justify-center" onClick={() => setMergeModal(null)}>
+        <ModalShell title="合并事件组" onClose={() => setMergeModal(null)} className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40">
           <div onClick={e => e.stopPropagation()} className="bg-white dark:bg-slate-800 rounded-2xl shadow-modal dark:shadow-modal-dark border border-slate-200/60 dark:border-slate-700/60 p-6 max-w-md w-full mx-4">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">合并事件组</h3>
+            <h3 className="hidden text-lg font-bold text-slate-900 dark:text-white mb-1 desktop:block">合并事件组</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">拖动调整优先级，第一项为目标组（保留），其余合并入其中</p>
             <div className="space-y-2 mb-5">
               {mergeModal.order.map((id, idx) => {
@@ -701,30 +706,22 @@ export default function LeftSidebar() {
               <button onClick={doMergeGroups} className="flex-1 px-4 py-2 bg-accent-600 hover:bg-accent-700 shadow-sm shadow-accent-600/20 text-white rounded-lg text-sm font-medium">确认合并</button>
             </div>
           </div>
-        </div>,
+        </ModalShell>,
         document.body
       )}
       {/* 事件组信息弹窗 */}
-      {groupInfoPopup && createPortal(
-        <div data-dismiss-layer className="fixed inset-0 z-[120]" onClick={() => setGroupInfoPopup(null)}>
-          <div onClick={e => e.stopPropagation()}
-            className="absolute bg-white/95 dark:bg-slate-800/95 backdrop-blur-md rounded-xl shadow-overlay border border-slate-200/60 dark:border-slate-700/60 p-4 w-56"
-            style={{ top: Math.min(groupInfoPopup.anchor.bottom + 4, window.innerHeight - 200), left: Math.min(groupInfoPopup.anchor.left, window.innerWidth - 240) }}>
+      {groupInfoPopup && <GroupPopover title="事件组信息" layer="z-[120]" onClose={() => setGroupInfoPopup(null)}
+        anchor={{ top: Math.min(groupInfoPopup.anchor.bottom + 4, window.innerHeight - 200), left: Math.min(groupInfoPopup.anchor.left, window.innerWidth - 240), width: 224 }}>
             <div className="text-2xl mb-2">{groupInfoPopup.g.emoji}</div>
             <div className="text-sm font-bold text-slate-800 dark:text-white">{groupInfoPopup.g.name}</div>
             <div className="text-xs text-slate-500 mt-1">{groupInfoPopup.g.eventChainIds.length} 个事件链 · {groupInfoPopup.g.eventIds.length} 个事件</div>
             <div className="text-xs text-slate-400 mt-1">创建于: {new Date(groupInfoPopup.g.createdAt).toLocaleDateString('zh-CN')}</div>
             <button onClick={() => setGroupInfoPopup(null)}
               className="mt-3 w-full py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded">关闭</button>
-          </div>
-        </div>,
-        document.body
-      )}
+      </GroupPopover>}
       {/* 右键菜单 */}
-      {ctxMenu && createPortal(
-        <div data-dismiss-layer className="fixed inset-0 z-[130]" onClick={() => setCtxMenu(null)}>
-          <div className="absolute bg-white/95 dark:bg-slate-800/95 backdrop-blur-md rounded-xl shadow-overlay border border-slate-200/60 dark:border-slate-700/60 min-w-36"
-            style={{ left: Math.min(ctxMenu.x, window.innerWidth - 160), top: Math.min(ctxMenu.y, window.innerHeight - 160) }}>
+      {ctxMenu && <GroupPopover title="更多操作" layer="z-[130]" onClose={() => setCtxMenu(null)}
+        anchor={{ left: Math.max(8, Math.min(ctxMenu.x, window.innerWidth - 168)), top: Math.min(ctxMenu.y, window.innerHeight - 210), width: 160 }}>
             {ctxMenu.type === 'group' && (<>
               <button onClick={() => { setActiveGroup(ctxMenu.id); setCtxMenu(null) }} className="flex items-center gap-2 w-full px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-t-lg"><MousePointer2 className="w-3 h-3" /> 设为活动组</button>
               <button onClick={() => { handleRenameStart(ctxMenu.id, ctxMenu.name); setCtxMenu(null) }} className="flex items-center gap-2 w-full px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50"><Edit2 className="w-3 h-3" /> 重命名</button>
@@ -765,10 +762,7 @@ export default function LeftSidebar() {
               <div className="border-t border-slate-100 dark:border-slate-800 my-1" />
               <button onClick={() => { useEventStore.getState().deleteEventType(ctxMenu.id); setCtxMenu(null) }} className="flex items-center gap-2 w-full px-3 py-2 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-b-lg"><Trash2 className="w-3 h-3" /> 删除</button>
             </>)}
-          </div>
-        </div>,
-        document.body
-      )}
+      </GroupPopover>}
     </div>
   )
 }

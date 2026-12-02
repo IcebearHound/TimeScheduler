@@ -6,7 +6,8 @@ import useEventStore from '../stores/eventStore'
 import useEventGroupStore from '../stores/eventGroupStore'
 import useUIStore from '../stores/uiStore'
 import { sideSelection } from '../stores/sideSelection'
-import { addDays, getStartOfDay, getMonthDays } from '../utils/dateUtils'
+import { calendarRange, eventsInView } from '../utils/calendarView'
+import { openNewEvent, runHistory } from '../app/commands'
 
 export default function KeyboardShortcuts() {
   useEffect(() => {
@@ -14,7 +15,7 @@ export default function KeyboardShortcuts() {
       // Native text editing, IME composition and modal actions own their keystrokes.
       if (e.defaultPrevented || e.isComposing) return
       const target = e.target as HTMLElement
-      if (target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return
+      if (target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"], [data-dismiss-panel]')) return
       if (document.querySelector('[aria-modal="true"]')) return
       const ui = useUIStore.getState()
       if (ui.isSettingsOpen || ui.isMobileToolsOpen || ui.dialogConfig) return
@@ -29,43 +30,15 @@ export default function KeyboardShortcuts() {
 
       if (ctrl && key === 'n') {
         e.preventDefault()
-        const uis = useUIStore.getState()
-        if (!uis.isEventPanelOpen) {
-          uis.setSelectedEvent(undefined)
-          uis.setIsEventPanelOpen(true)
-        }
+        if (!ui.isEventPanelOpen) openNewEvent()
       }
 
       if (ctrl && key === 'a') {
-        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
-          e.preventDefault()
-          const es = useEventStore.getState()
-          const uis = useUIStore.getState()
-          const all = es.getAllEvents()
-          const cd = uis.currentDate
-          let filter: (ev: any) => boolean
-          if (uis.viewMode === 'day') {
-            const ds = new Date(cd); ds.setHours(0, 0, 0, 0)
-            const de = new Date(cd); de.setHours(23, 59, 59, 999)
-            filter = (ev: any) => new Date(ev.startTime) <= de && new Date(ev.endTime) >= ds
-          } else if (uis.viewMode === 'week') {
-            const ws = getStartOfDay(cd)
-            const we = addDays(ws, uis.calendarDayCount)
-            filter = (ev: any) => new Date(ev.startTime) < we && new Date(ev.endTime) > ws
-          } else {
-            const days = getMonthDays(cd), ms = days[0], me = addDays(days[days.length - 1], 1)
-            filter = (ev: any) => new Date(ev.startTime) < me && new Date(ev.endTime) > ms
-          }
-          const hidden = new Set<string>()
-          for (const id of uis.hiddenGroupIds) {
-            const group = useEventGroupStore.getState().groups.get(id)
-            group?.eventIds.forEach(id => hidden.add(id))
-            group?.eventChainIds.forEach(id => es.getEventsByChain(id).forEach(event => hidden.add(event.id)))
-          }
-          const visible = all.filter(ev => filter(ev) && !uis.filterTypeIds.has(ev.typeId) && !hidden.has(ev.id))
-          uis.clearMultiSelect()
-          visible.forEach(ev => uis.toggleMultiSelect(ev.id))
-        }
+        e.preventDefault()
+        const range = calendarRange(ui.currentDate, ui.viewMode, ui.calendarDayCount)
+        const visible = eventsInView(store.events.values(), useEventGroupStore.getState().groups, ui.hiddenGroupIds, ui.filterTypeIds, range)
+        ui.clearMultiSelect()
+        visible.forEach(event => ui.toggleMultiSelect(event.id))
       }
 
       if (ctrl && key === 'c') {
@@ -92,26 +65,9 @@ export default function KeyboardShortcuts() {
         }
       }
 
-      if (ctrl && key === 'z' && !e.shiftKey) {
+      if (ctrl && (key === 'z' || key === 'y')) {
         e.preventDefault()
-        const es = useEventStore.getState()
-        if (!es.canUndo) return
-        es.undo()
-        const esAfter = useEventStore.getState()
-        useUIStore.getState().addToast(`已撤销: ${esAfter.lastRedoAction || '操作'}`, '重做', () => {
-          useEventStore.getState().redo()
-        }, esAfter.lastAffected)
-      }
-
-      if (ctrl && (key === 'y' || (key === 'z' && e.shiftKey))) {
-        e.preventDefault()
-        const es = useEventStore.getState()
-        if (!es.canRedo) return
-        es.redo()
-        const esAfter = useEventStore.getState()
-        useUIStore.getState().addToast(`已重做: ${esAfter.lastUndoAction || '操作'}`, '撤销', () => {
-          useEventStore.getState().undo()
-        }, esAfter.lastAffected)
+        runHistory(key === 'z' && !e.shiftKey ? 'undo' : 'redo')
       }
 
       if (e.key === 'Delete' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {

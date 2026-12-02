@@ -40,7 +40,13 @@ export default function PanelNavigation() {
       if (guarded) { guarded = false; dismiss(); requestAnimationFrame(sync) }
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && layers().length) { e.preventDefault(); e.stopImmediatePropagation(); dismiss() }
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      if (dismiss()) { e.preventDefault(); e.stopImmediatePropagation(); return }
+      // Without a dismissible layer, Escape clears the calendar interaction, not other panels.
+      const ui = useUIStore.getState()
+      if (ui.popoverEditorId) ui.setPopoverEditorId(null)
+      else if (ui.selectedEventId) ui.setSelectedEvent(undefined)
+      else ui.triggerClosePopovers()
     }
     const observer = new MutationObserver(sync)
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style', 'aria-modal', 'data-dismiss-panel'] })

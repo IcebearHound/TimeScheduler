@@ -10,10 +10,16 @@ import useEventGroupStore from '../../stores/eventGroupStore'
 import EventContextMenu from '../EventContextMenu'
 import PopoverEventEditor from '../PopoverEventEditor'
 import useLayoutStore from '../../stores/layoutStore'
-import { readableEventText } from '../../utils/colorContrast'
+import { cancelEventScroll } from '../../utils/scrollTarget'
 
 const MIN15_MS = 15 * 60 * 1000
 const pixelsPerQuarter = (el: HTMLElement | null) => Number(el?.closest<HTMLElement>('[data-day-column]')?.dataset.slotHeight || 60) / 4
+const takeScrollControl = (event: HTMLElement | null) => {
+  cancelEventScroll()
+  const scroller = event?.closest<HTMLElement>('[data-calendar-scroll]')
+  if (scroller) scroller.scrollTo({ top: scroller.scrollTop, left: scroller.scrollLeft, behavior: 'instant' })
+  return scroller
+}
 
 interface EventBlockItemProps {
   event: Event; onEdit?: (event: Event) => void
@@ -62,10 +68,14 @@ export default function EventBlockItem({ event, onEdit, isHighlighted, compact, 
   const isMultiDay = startDay !== endDay
   const dayDiff = Math.round((new Date(endDay).getTime() - new Date(startDay).getTime()) / 86400000)
   const timeDisplay = !isMultiDay ? `${st} - ${et}` : dayDiff === 1 ? `${st} - 次日 ${et}` : `${st} - ${et} (+${dayDiff}天)`
-  const baseColor = event.color || eventChain?.color || '#3B82F6'
-  const textColor = readableEventText(baseColor)
-  // 重点事件：左侧金色粗边框 + 星标
-  const borderStyle = event.isHighlight ? 'border-l-4 border-l-amber-400' : 'border-l-4 border-l-white/30'
+  const baseColor = event.color || eventChain?.color || eventType?.color || '#3B82F6'
+  const selected = selectedEventId === event.id || selectedEventIds.has(event.id)
+  const appearance = {
+    '--event-accent': baseColor,
+    '--event-rail': event.isHighlight ? '#d69a22' : baseColor,
+  } as React.CSSProperties
+  const stateClass = selected ? 'is-selected' : isHighlighted ? 'is-related' : ''
+  const caption = `${event.name} · ${timeDisplay}`
 
   // 外部触发打开编辑器（如右边栏双击同链事件）
   useEffect(() => {
@@ -79,6 +89,7 @@ export default function EventBlockItem({ event, onEdit, isHighlighted, compact, 
   const startResize = useCallback((e: React.PointerEvent, edge: ResizeEdge) => {
     if (e.pointerType === 'touch' && selectedEventId !== event.id) return
     cleanupInteraction.current?.()
+    takeScrollControl(containerRef.current)
     e.preventDefault(); e.stopPropagation()
     const origStart = new Date(event.startTime).getTime()
     const origEnd = new Date(event.endTime).getTime()
@@ -150,7 +161,7 @@ export default function EventBlockItem({ event, onEdit, isHighlighted, compact, 
     const sx = e.clientX; const sy = e.clientY
     const colW = el.closest<HTMLElement>('[data-day-column]')?.getBoundingClientRect().width || 1
     const quarterHeight = pixelsPerQuarter(el)
-    const scrollContainer = el.closest<HTMLElement>('[data-calendar-scroll]')
+    const scrollContainer = takeScrollControl(el)
     const startScroll = scrollContainer?.scrollTop || 0
 
     let scrollTimer: number | null = null
@@ -282,11 +293,10 @@ export default function EventBlockItem({ event, onEdit, isHighlighted, compact, 
   if (compact) {
     return (
       <div role="button" tabIndex={0} aria-label={`${event.name}，${timeDisplay}`} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setSelectedEvent(event.id); setIsEventPanelOpen(true) } }} onClick={(e) => { e.stopPropagation(); if (e.ctrlKey || e.metaKey) toggleMultiSelect(event.id); else { setSelectedEvent(event.id); if (isMobile) setIsEventPanelOpen(true) } }}
-        className={`group relative rounded px-2 py-1 text-xs font-medium cursor-pointer truncate transition-shadow ${
-          selectedEventId === event.id ? 'ring-2 ring-blue-500 dark:ring-blue-400 z-10' : ''
-        } ${selectedEventIds.has(event.id) ? 'brightness-110 saturate-150' : ''}`}
-        style={{ backgroundColor: baseColor, color: textColor }}>
-        {eventType?.emoji} {event.name}{event.isHighlight ? ' ⭐' : ''}
+        aria-pressed={selected} title={caption}
+        className={`calendar-event is-compact ${stateClass} group relative px-1.5 py-1 text-xs font-medium cursor-pointer truncate`}
+        style={appearance}>
+        {eventType?.emoji && <span aria-hidden="true" className="month-event-icon">{eventType.emoji} </span>}{event.name}{event.isHighlight ? ' ⭐' : ''}
       </div>
     )
   }
@@ -294,7 +304,7 @@ export default function EventBlockItem({ event, onEdit, isHighlighted, compact, 
   return (
     <>
       <div ref={containerRef}
-        role="button" tabIndex={0} aria-label={`${event.name}，${timeDisplay}`} aria-pressed={selectedEventId === event.id || selectedEventIds.has(event.id)}
+        role="button" tabIndex={0} aria-label={`${event.name}，${timeDisplay}`} aria-pressed={selected} title={caption}
         onKeyDown={e => {
           if (e.target !== e.currentTarget) return
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedEvent(event.id); setIsEventPanelOpen(true) }
@@ -320,15 +330,9 @@ export default function EventBlockItem({ event, onEdit, isHighlighted, compact, 
         onDoubleClick={handleDoubleClick}
         onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setContextMenu(prev => prev ? null : { x: e.clientX, y: e.clientY }) }}
         id={`event-${event.id}`}
-        className={`event-block group relative rounded-lg p-1.5 text-white text-xs font-medium select-none shadow-md hover:shadow-lg transition-shadow h-full flex flex-col overflow-visible ${
-          selectedEventId === event.id ? 'ring-2 ring-blue-500 dark:ring-blue-400 z-10' : ''
-        } ${selectedEventIds.has(event.id) ? 'brightness-110 saturate-150 z-10' : ''} ${
-          flashEventId === event.id ? 'animate-event-flash z-20' : ''
-        }`}
+        className={`calendar-event event-block ${stateClass} group relative flex h-full select-none flex-col p-1.5 text-xs font-medium ${flashEventId === event.id ? 'animate-event-flash z-20' : ''}`}
         style={{
-          backgroundColor: baseColor,
-          color: textColor,
-          borderLeft: event.isHighlight ? '4px solid #fbbf24' : isHighlighted ? '5px solid rgba(255,255,255,0.8)' : '4px solid rgba(255,255,255,0.15)',
+          ...appearance,
           minHeight: 22,
           borderTopLeftRadius: continuesBefore ? 0 : undefined,
           borderTopRightRadius: continuesBefore ? 0 : undefined,
@@ -346,26 +350,27 @@ export default function EventBlockItem({ event, onEdit, isHighlighted, compact, 
         {continuesAfter && <div className="absolute bottom-0 left-0 right-0 h-2 bg-gradient-to-b from-transparent to-white/20 pointer-events-none" />}
 
         {/* 中间拖拽区域 */}
-        <div onPointerDown={startMove} className="cursor-grab active:cursor-grabbing flex-1 flex flex-col justify-center overflow-visible" style={{ minHeight: 0 }}>
-          <div className="line-clamp-3">
+        <div onPointerDown={startMove} className="event-body cursor-grab active:cursor-grabbing flex-1 flex flex-col overflow-hidden" style={{ minHeight: 0 }}>
+          <div className="event-content">
             <div className="font-bold flex items-start gap-1">
-              <span className="flex-shrink-0">{eventType?.emoji}</span>
+              <span aria-hidden="true" className="event-type-mark">{eventType?.emoji}</span>
               <span className="truncate">{event.name}</span>
             </div>
-            <div className="whitespace-nowrap">{timeDisplay}</div>
+            <div className="event-clock truncate">{timeDisplay}</div>
+            {(event.properties.location || event.properties['地点']) && <div className="event-location truncate">{event.properties.location || event.properties['地点']}</div>}
           </div>
         </div>
 
         {isMobile && selectedEventId === event.id && (
           <button type="button" aria-label="拖动事件" onPointerDown={startMove}
-            className="touch-drag-handle absolute bottom-3 right-1 z-20 flex h-8 w-8 items-center justify-center rounded-lg bg-black/20 text-white backdrop-blur-sm">
+            className="touch-drag-handle event-move-grip absolute bottom-3 right-1 z-20 flex h-8 w-8 items-center justify-center rounded-lg">
             <GripVertical className="h-4 w-4" />
           </button>
         )}
 
         {/* 右上角：事件组 emoji + 缩写，替代三点菜单 */}
         {showGroupEmoji && displayGroup && (
-          <div className="absolute top-1 right-1 flex items-center gap-0.5 opacity-80 group-hover:opacity-100 transition-opacity">
+          <div className="event-group-mark flex items-center gap-0.5">
             <span className="text-[10px] leading-none">{displayGroup.emoji}</span>
             <span className="text-[9px] leading-none font-bold bg-white/20 px-1 rounded-sm">{groupAbbr}</span>
           </div>

@@ -181,7 +181,7 @@ export default function EventContextMenu({ event, position, anchorRef, onClose, 
       properties: { ...event.properties },
       isHighlight: false,
       priority: 0,
-    })
+    }, { groupId: gid })
     onClose()
   }
 
@@ -224,7 +224,7 @@ export default function EventContextMenu({ event, position, anchorRef, onClose, 
       {/* ===== 第一区: 基本操作 ===== */}
       <button onClick={handleDuplicate}
         className="flex items-center gap-3 w-full px-4 py-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 text-sm rounded-t-lg">
-        <PlusSquare className="w-4 h-4 text-purple-500" /> 新建
+        <PlusSquare className="w-4 h-4 text-purple-500" /> 创建副本
       </button>
       <button onClick={() => { copyEvent(event.id); onClose() }}
         className="flex items-center gap-3 w-full px-4 py-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 text-sm">

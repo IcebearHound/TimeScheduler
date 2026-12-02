@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { calendarEntries, calendarIcs, CalendarEntry } from '../src/integrations/calendarIcs'
-import { validateSnapshot } from '../src/integrations/contracts'
+import { eventInputSchema, validateSnapshot } from '../src/integrations/contracts'
 import { calendarRoute, calendarToken, CalendarFeedObject } from '../worker/calendar'
+
+import { getReminderMilliseconds } from '../src/utils/eventUtils'
 
 const stamp = '2026-09-21T00:00:00Z'
 const entry: CalendarEntry = { id: 'task', title: '考试，电路;测量\n第二行', start: '2026-09-22T09:00:00+08:00', end: '2026-09-22T11:00:00+08:00', updated: stamp, location: '教室', description: '课程', alarms: ['2026-09-22T08:30:00+08:00'] }
@@ -26,6 +28,8 @@ test('calendar projection respects deadline timing, completion, holiday skipping
   assert.equal(due.start, '2026-09-21T15:59:00.000Z')
   assert.equal(due.alarms[0], '2026-09-21T15:49:00.000Z')
   assert.deepEqual(done.alarms, [])
+  snapshot.events[0].reminders = [{ id: 'custom', time: '17min', enabled: true, notified: false }]
+  assert.deepEqual(calendarEntries(snapshot, 10, new Date(stamp)).find(e => e.id === 'due')!.alarms, ['2026-09-21T15:42:00.000Z'])
   assert.ok(!JSON.stringify(entries).includes('SECRET'))
   assert.ok(!JSON.stringify(entries).includes('private.example'))
 })
@@ -79,4 +83,17 @@ test('large feeds respect storage limits and remove old chunks on replacement an
   await object.fetch(new Request('https://calendar.internal/', { method: 'DELETE' }))
   assert.equal([...map.keys()].filter(key => key.startsWith('part:')).length, 0)
   assert.ok(!(await (await object.fetch(new Request('https://calendar.internal/'))).text()).includes('BEGIN:VEVENT'))
+})
+
+test('custom reminder offsets have the same bounds in the archive, browser timer and calendar feed', () => {
+  const event = { name: '文献阅读', startTime: stamp, endTime: '2026-09-21T01:00:00Z', typeId: 'course', chainId: '', properties: {}, priority: 0, isHighlight: false }
+  const parse = (time: string) => eventInputSchema.safeParse({ ...event, reminders: [{ id: 'r', time, enabled: true, notified: false, label: '准备资料' }] })
+  assert.ok(parse('17min').success)
+  for (const [time, ms] of [['1min', 60000], ['10080min', 604800000], ['17min', 1020000], ['at-time', 0]] as const) {
+    assert.equal(getReminderMilliseconds(time), ms)
+    assert.ok(parse(time).success)
+  }
+  for (const time of ['0min', '-1min', '1.5min', '10081min', 'soon']) {
+    assert.equal(getReminderMilliseconds(time), null); assert.equal(parse(time).success, false)
+  }
 })

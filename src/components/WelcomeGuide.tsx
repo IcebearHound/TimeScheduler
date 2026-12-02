@@ -29,8 +29,8 @@ const CARDS: CardData[] = [
   {
     icon: <Layout className="w-5 h-5" />,
     title: '界面布局',
-    content: '三栏结构——左侧边栏管理事件组/事件链/事件类型，中间日历区为主操作区，右侧面板查看事件详情或待办。两侧面板可折叠，拖拽分隔条调整宽度。',
-    detail: '左侧边栏管理事件组、事件链、事件类型，支持折叠和拖拽调整宽度。中间日历区为主操作区，支持拖拽创建事件、右键打开上下文菜单。右侧面板展示事件详情或待办视图，默认显示待办清单。三栏协同工作，提供完整的日程管理体验。',
+    content: '日历是主工作区。桌面左侧管理分组、链和类型；右侧查看待办、实验作业、课程概览或事件详情。',
+    detail: '桌面点顶部的分组图标展开左侧面板，拖动分隔条可调整两侧宽度。手机用底部导航打开分组、待办或课程；导入课表与 AI / MCP 位于「工具」。',
     animation: (
       <div className="flex items-end gap-1 h-full">
         <div className="animate-layout-bar-1 bg-blue-400 rounded-t-md w-12" style={{ height: '70%' }} />
@@ -42,12 +42,12 @@ const CARDS: CardData[] = [
   {
     icon: <Calendar className="w-5 h-5" />,
     title: '日历视图',
-    content: '支持日视图、周视图（可切换1/3/5/7天）、月视图。顶部"今天"按钮快速回到当天，前后箭头逐页翻动。周/日视图自动滚动到当前时间附近。',
-    detail: '日视图展示单天24小时时间线，每小时一行清晰标注。周视图灵活切换1/3/5/7天显示，适应不同使用场景。月视图显示整月网格概览，最多显示4个事件，超出折叠显示。顶部"今天"按钮一键回到当天。',
+    content: '切换日、多日、月或列表视图。在同一排工具中翻页、回到今天、选择日期或筛选事件类型。',
+    detail: '日与多日视图显示 24 小时时间轴；多日可显示 1、3、5 或 7 天，点「标准周」从周一开始。月历或多日视图点日期进入当天；列表按天排列，点日程即可编辑。',
     animation: (
       <div className="flex flex-col items-center gap-2 w-full">
         <div className="flex gap-1">
-          {['日', '周', '月'].map((label, i) => (
+          {['日', '多日', '月'].map((label, i) => (
             <span key={label} className={`animate-calendar-tab px-3 py-1 rounded text-xs font-medium text-blue-600 border border-blue-300`}
               style={{ animationDelay: `${i * 0.6}s` }}>{label}</span>
           ))}
@@ -63,8 +63,8 @@ const CARDS: CardData[] = [
   {
     icon: <Pencil className="w-5 h-5" />,
     title: '事件操作',
-    content: '点击"新建"按钮或 Ctrl+N 创建事件；点击事件块弹出快速编辑器；双击打开完整编辑弹窗；拖拽事件块移动时间；拖拽上下边缘调整时长（15分钟吸附）；右键事件块打开上下文菜单。',
-    detail: '点击新建按钮或 Ctrl+N 创建事件。单击事件块弹出 Popover 快速编辑器（400ms 防抖自动保存）。双击打开完整 EventForm 表单。拖拽事件块可移动时间，拖拽上下边缘可调整时长，自动吸附15分钟刻度。右键打开上下文菜单：复制、剪切、粘贴、改类型、改链、钉选、加重点、删除。',
+    content: '点「新建」或按 Ctrl+N 添加日程。点事件块查看详情，拖动可移动事件或调整时长。',
+    detail: '双击空白时段开始填写，保存后才加入日历。电脑单击选中已有事件，双击打开编辑器；右键可复制、剪切、置顶或删除。拖动事件块可移动时间，拖动上下边缘可调整时长，按 15 分钟吸附。手机点事件打开详情，长按打开操作菜单。',
     animation: (
       <div className="relative w-full h-full">
         <div className="absolute left-4 right-12 top-2 bottom-2 border-l-2 border-slate-200 dark:border-slate-600 rounded" />
@@ -80,7 +80,7 @@ const CARDS: CardData[] = [
     icon: <Upload className="w-5 h-5" />,
     title: '课程导入',
     content: '三步向导从山东大学教务系统导入课程表.xls文件，自动解析课表生成事件链和全部课程事件。支持20周排课，多节连排自动合并。',
-    detail: '三步向导从山东大学教务系统导入课表：①从教务网站（bkzhjx.wh.sdu.edu.cn）下载 .xls 课表文件 ②设置学期开始日期（默认为2026年8月31日，周一）③选择文件自动解析。支持20周排课，多节连排自动合并，备注提醒自动展示，解析结果即时反馈。',
+    detail: '从山东大学教务系统下载 .xls 课表，在「工具 → 导入课表」设置学期开始日期并选择文件。支持 20 周排课，多节连排会自动合并。',
     animation: (
       <div className="flex flex-col items-center gap-2 w-full">
         <div className="animate-file-drop text-2xl">📄</div>
@@ -160,8 +160,8 @@ const CARDS: CardData[] = [
   {
     icon: <ListTodo className="w-5 h-5" />,
     title: '待办视图',
-    content: '右侧面板默认显示待办视图，分为置顶、重点事项、即将到来三个区域。拖拽排序，手动钉选事件。可调整各区域的时间范围。',
-    detail: '右侧面板默认显示待办视图，分为三个区域：①置顶区——手动钉选的事件，拖拽排序，始终显示在最上方 ②重点事项区——标记为"重点"的事件，时间范围可在设置中调整（默认30天）③即将到来区——未来N天内的事件（默认3天，可调）。设置项支持按事件组/链过滤。',
+    content: '在「待办」查看置顶、重点、近期安排和课程任务，可按完成状态筛选。',
+    detail: '普通事件可以置顶、拖拽排序，并在待办设置中选择时间范围和来源。课程任务按上课或截止时间排列；顶部进度仅统计今天起 7 天的任务。',
     animation: (
       <div className="flex flex-col gap-1.5 w-full">
         <div className="animate-todo-swap flex items-center gap-1.5 bg-amber-50 dark:bg-amber-900/20 rounded px-2 py-1 text-xs">

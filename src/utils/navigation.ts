@@ -2,8 +2,9 @@ import { scrollToEventBlock } from './scrollTarget'
 import useUIStore from '../stores/uiStore'
 import useEventStore from '../stores/eventStore'
 import useEventGroupStore from '../stores/eventGroupStore'
+import type { ViewMode } from '../types/calendar'
 
-export function navigateToEvent(eventId: string) {
+export function navigateToEvent(eventId: string, view?: ViewMode) {
   const ui = useUIStore.getState()
   const es = useEventStore.getState()
   const event = es.getEvent(eventId)
@@ -14,23 +15,18 @@ export function navigateToEvent(eventId: string) {
   for (const group of useEventGroupStore.getState().groups.values()) {
     if (group.eventIds.includes(eventId) || group.eventChainIds.includes(event.chainId)) hidden.delete(group.id)
   }
-  ui.setHiddenGroupIds(hidden)
+  if (hidden.size !== ui.hiddenGroupIds.size) ui.setHiddenGroupIds(hidden)
   scrollToEventBlock(eventId)
+  if (view) ui.setViewMode(view)
+  else if (ui.viewMode === 'month') ui.setViewMode('day')
   ui.setFlashEventId(eventId)
   ui.setCurrentDate(new Date(event.startTime))
   ui.setSelectedEvent(eventId)
 }
 
-export function navigateToChain(chainId: string) {
-  const es = useEventStore.getState()
-  const ui = useUIStore.getState()
-  const events = es.getEventsByChain(chainId)
-  if (events.length > 0) {
-    scrollToEventBlock(events[0].id)
-    ui.setFlashEventId(events[0].id)
-    ui.setCurrentDate(new Date(events[0].startTime))
-    ui.setSelectedEvent(events[0].id)
-  }
+export function navigateToChain(chainId: string, view?: ViewMode) {
+  const [first] = useEventStore.getState().getEventsByChain(chainId)
+  if (first) navigateToEvent(first.id, view)
 }
 
 export function navigateToGroup(groupId: string) {

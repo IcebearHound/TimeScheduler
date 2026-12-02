@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Github, Cloud, CheckCircle, RefreshCw, WifiOff } from 'lucide-react'
 import useCloudSyncStore from '../stores/cloudSyncStore'
-import { AccountProvider } from '../stores/workspaceStore'
+import { AccountProvider } from '../stores/accountDialogStore'
 import { beginCloudLogin, cloudEndpoint, cloudRequest } from '../integrations/cloudAPI'
 import { logoutCloud, resolveSyncConflict, syncNow } from '../integrations/autoSync'
 

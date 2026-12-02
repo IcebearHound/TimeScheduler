@@ -1,23 +1,26 @@
-let jumping = false
+let pending: ReturnType<typeof setTimeout> | undefined
 
 export function isJumping() {
-  return jumping
+  return pending !== undefined
+}
+
+export function cancelEventScroll() {
+  clearTimeout(pending)
+  pending = undefined
 }
 
 export function scrollToEventBlock(eventId: string) {
-  jumping = true
+  cancelEventScroll()
   let tries = 0
   function tryScroll() {
+    pending = undefined
     const el = document.getElementById(`event-${eventId}`)
     if (el) {
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      jumping = false
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
     } else if (tries < 8) {
       tries++
-      setTimeout(tryScroll, 100)
-    } else {
-      jumping = false
+      pending = setTimeout(tryScroll, 100)
     }
   }
-  setTimeout(tryScroll, 80)
+  pending = setTimeout(tryScroll, 80)
 }

@@ -1,4 +1,4 @@
-import { AccountProvider } from '../stores/workspaceStore'
+import { AccountProvider } from '../stores/accountDialogStore'
 import { browserVault } from './browserVault'
 import { Snapshot, snapshotRevision, validateSnapshot } from './contracts'
 

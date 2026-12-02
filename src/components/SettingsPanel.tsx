@@ -1,18 +1,16 @@
-import { useRef } from 'react'
+import RestoreBackupButton from './RestoreBackupButton'
 import CalendarSyncSettings from './CalendarSyncSettings'
 import AppPanel from './AppPanel'
 import useLayoutStore, { LayoutMode } from '../stores/layoutStore'
 import useUIStore from '../stores/uiStore'
 import useEventStore from '../stores/eventStore'
 import { captureArchive, installArchive } from '../integrations/archive'
-import { validateSnapshot } from '../integrations/contracts'
 import { dialogConfirm, dialogAlert } from '../utils/dialog'
 import { downloadJSON } from '../utils/download'
 import usePersistenceStore from '../stores/persistenceStore'
 
 export default function SettingsPanel() {
   const ui = useUIStore(), layout = useLayoutStore()
-  const file = useRef<HTMLInputElement>(null)
   const close = () => ui.setIsSettingsOpen(false)
   const issues = usePersistenceStore(s => s.issues)
   const backup = async () => {
@@ -30,15 +28,7 @@ export default function SettingsPanel() {
       </section>
       <section className="settings-section"><h3 className="font-semibold mb-3">同步与订阅</h3><CalendarSyncSettings /></section>
       <section><h3 className="mb-2 font-semibold">管理与帮助</h3><div className="grid grid-cols-2 gap-2"><button className="workspace-button min-h-11" onClick={() => { close(); ui.setIsTypeManagerOpen(true) }}>事件类型管理</button><button className="workspace-button min-h-11" onClick={() => { close(); ui.setIsWelcomeGuideOpen(true) }}>功能导览</button></div></section>
-      <section><h3 className="mb-2 font-semibold">数据备份</h3><div className="grid grid-cols-2 gap-2"><button className="workspace-button min-h-11" onClick={backup}>导出全部数据</button><button className="workspace-button min-h-11" onClick={() => file.current?.click()}>恢复备份</button></div>
-        <input ref={file} aria-label="选择完整备份" type="file" accept=".json" className="hidden" onChange={async e => {
-          const chosen = e.target.files?.[0]; e.target.value = ''; if (!chosen) return
-          try {
-            if (chosen.size > 10 * 1024 * 1024) throw new Error('备份文件不能超过 10 MB')
-            const snapshot = validateSnapshot(JSON.parse(await chosen.text()))
-            if (await dialogConfirm(`恢复 ${snapshot.events.length} 个事件和 ${snapshot.groups.length} 个事件组，将替换当前日程；可通过撤销恢复。`, '恢复备份')) { installArchive(snapshot, '恢复完整备份', { replaceProtected: true }); ui.addToast('备份已恢复，可撤销') }
-          } catch (error) { await dialogAlert(error instanceof Error ? error.message : '备份文件无法读取') }
-        }} />
+      <section><h3 className="mb-2 font-semibold">数据备份</h3><div className="grid grid-cols-2 gap-2"><button className="workspace-button min-h-11" onClick={backup}>导出全部数据</button><RestoreBackupButton className="workspace-button min-h-11" /></div>
         <p className="mt-2 text-xs text-slate-500">包含日程、事件链、分组和学期日期。登录令牌不会导出。</p>
         {Object.keys(issues).length > 0 && <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"><p>存档需要处理。先导出原始数据留存，再恢复有效的完整备份；存储空间不足时，也可释放空间后重试保存。</p><button className="workspace-button mt-2" onClick={async () => { try { downloadJSON({ eventStore: localStorage.getItem('eventStore'), eventGroupStore: localStorage.getItem('eventGroupStore') }, '时间规划器原始数据.json') } catch { await dialogAlert('浏览器禁止读取存储，请先导出当前页面的完整备份。') } }}>导出原始数据</button></div>}
       </section>

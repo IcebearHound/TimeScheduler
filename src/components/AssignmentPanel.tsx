@@ -2,12 +2,11 @@ import useUIStore from '../stores/uiStore'
 import AppPanel from './AppPanel'
 import { useMemo, useRef, useState } from 'react'
 import AssignmentTimeline from './AssignmentTimeline'
-import * as XLSX from 'xlsx'
 import useEventStore from '../stores/eventStore'
 import { Event } from '../types/event'
 import { applyActions, captureArchive } from '../integrations/archive'
 import { Action, Snapshot, projectActions, snapshotRevision } from '../integrations/contracts'
-import { AssignmentRow, assignmentActions, localDateTime, readAssignmentWorkbook, safeSubmissionLink } from '../utils/assignmentTable'
+import { AssignmentRow, assignmentActions, localDateTime, safeSubmissionLink } from '../utils/assignmentTable'
 import { CourseTaskKind, CourseTaskNumberCategory, courseTaskNumberCategory, courseTaskCategory, courseTaskCompleted, courseTaskKind, courseTaskKinds, courseTaskStatus, courseTaskTime, nextLabClass, sortedCourseTasks } from '../utils/courseTasks'
 import { CourseTaskInput, configureCourseTaskRulesActions, createCourseTaskActions, setCourseTaskRowTypeActions, setCourseTaskStatusActions, setCourseTaskNumberActions, setCourseTaskKindActions, setCourseTaskSkipActions, updateCourseTaskActions } from '../integrations/courseTasks'
 import type { TaskQuickChange } from './CourseTaskQuickMenu'
@@ -77,8 +76,9 @@ export default function AssignmentPanel() {
     } catch (error) { reportError = reportMode === 'manual' && !report ? '请选择报告截止时间' : error instanceof Error ? error.message : '请检查截止规则' }
   }
   const run = async (job: () => Promise<void>) => { setBusy(true); setMessage(''); try { await job() } catch (e) { setMessage(e instanceof Error ? e.message : '操作失败') } finally { setBusy(false) } }
-  const prepare = async (book: XLSX.WorkBook) => {
-    const rows = readAssignmentWorkbook(book), snapshot = captureArchive()
+  const prepare = async (source: ArrayBuffer | string) => {
+    const { parseAssignmentWorkbook } = await import('../utils/assignmentWorkbook')
+    const rows = parseAssignmentWorkbook(source), snapshot = captureArchive()
     const actions = assignmentActions(snapshot, rows), revision = await snapshotRevision(snapshot), suggestions = detectTaskNumbers(rows)
     setPreview(null)
     if (suggestions.length) setNumberReview({ rows, suggestions, snapshot, revision })
@@ -202,9 +202,9 @@ export default function AssignmentPanel() {
     {mode === 'table' && <AppPanel title="从表格获取" onClose={() => setMode(null)}><section className="space-y-3">
       <h3 className="font-semibold">从表格批量获取任务与提交链接</h3>
       <p className="text-xs text-slate-500">支持 XLSX、XLS、CSV 或粘贴表格。表头：课程、名称、截止日期、类别、开始时间、编号、实验关联编号、提交链接、提交方式、内容、备注。编号列或任务名称中的疑似次数将弹窗确认后导入。类别为实验课、实验验收、实验报告、作业或考试；实验课和考试须填开始时间，截止日期填写结束时间。同一次实验可使用相同关联编号。同名事项需填写类别；仅更新链接时可省略时间。</p>
-      <input aria-label="导入任务表格" type="file" accept=".xlsx,.xls,.csv" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void run(async () => { if (file.size > 10 * 1024 * 1024) throw new Error('表格请小于 10 MB'); await prepare(XLSX.read(await file.arrayBuffer(), { type: 'array' })) }) }} />
+      <input aria-label="导入任务表格" type="file" accept=".xlsx,.xls,.csv" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void run(async () => { if (file.size > 10 * 1024 * 1024) throw new Error('表格请小于 10 MB'); await prepare(await file.arrayBuffer()) }) }} />
       <textarea aria-label="粘贴任务表格" className="workspace-input" rows={3} placeholder={'课程\t名称\t截止日期\t提交链接'} value={paste} onChange={e => setPaste(e.target.value)} />
-      <button disabled={busy || !paste.trim()} className="workspace-button" onClick={() => void run(() => prepare(XLSX.read(paste, { type: 'string' })))}>预览粘贴内容</button>
+      <button disabled={busy || !paste.trim()} className="workspace-button" onClick={() => void run(() => prepare(paste))}>预览粘贴内容</button>
       {preview && <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><h4>导入预览 · {preview.rows.length} 项</h4><div className="max-h-52 overflow-auto">{preview.rows.map((r, i) => <p key={i} className="py-1 text-xs break-all">{r.course} / {r.name} · {r.deadline || '保留截止时间'}{r.confirmedNumber !== undefined ? ` · 编号 ${r.confirmedNumber}` : ''} · {r.link || '无链接'}</p>)}</div><button disabled={busy} className="workspace-button primary" onClick={() => void run(async () => { await applyActions(preview.actions, preview.revision); setMessage(`已导入 ${preview.rows.length} 项，可整体撤销`); setPreview(null) })}>应用到事件链</button><button className="workspace-button" onClick={() => setPreview(null)}>取消</button></div>}
       {message && <p role="status" className="text-sm text-indigo-600">{message}</p>}
     </section></AppPanel>}

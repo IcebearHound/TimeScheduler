@@ -2,7 +2,7 @@
  * 右下角 Toast 通知容器
  */
 import React from 'react'
-import { X, RotateCcw } from 'lucide-react'
+import { X, RotateCcw, ArrowRight } from 'lucide-react'
 import useUIStore from '../stores/uiStore'
 import { navigateToEvent, navigateToChain, navigateToGroup, navigateToType } from '../utils/navigation'
 
@@ -54,7 +54,7 @@ export default function ToastContainer() {
           {t.action && (
             <button onClick={() => { t.actionFn?.(); removeToast(t.id) }}
               className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-accent-600 dark:text-accent-400 bg-accent-50 dark:bg-accent-900/20 rounded-lg hover:bg-accent-100 dark:hover:bg-accent-900/40 transition-colors whitespace-nowrap">
-              <RotateCcw className="w-3 h-3" />
+              {/撤|重做/.test(t.action) ? <RotateCcw className="w-3 h-3" /> : <ArrowRight className="w-3 h-3" />}
               {t.action}
             </button>
           )}

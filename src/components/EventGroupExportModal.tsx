@@ -1,3 +1,4 @@
+import ModalShell from './ModalShell'
 /**
  * 事件组导出模态框 - 支持单击选择、Ctrl多选、双击选中整个事件链
  */
@@ -104,7 +105,7 @@ export default function EventGroupExportModal({ groupId, onClose }: EventGroupEx
   const previewType = previewEvent ? eventStore.getEventType(previewEvent.typeId) : undefined
 
   return (
-    <div data-dismiss-layer className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-modal-backdrop" onClick={onClose}>
+    <ModalShell title={`导出事件组 · ${group.name}`} closeLabel="关闭导出事件组" className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-modal-backdrop" onClose={onClose}>
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-modal dark:shadow-modal-dark max-w-2xl w-full max-h-[85vh] flex flex-col animate-modal-panel border border-slate-200/60 dark:border-slate-700/60" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
           <div>
@@ -118,9 +119,9 @@ export default function EventGroupExportModal({ groupId, onClose }: EventGroupEx
           </button>
         </div>
 
-        <div className="flex flex-1 min-h-0">
+        <div className="flex flex-1 min-h-0 flex-col desktop:flex-row">
           {/* 左侧选择列表 */}
-          <div className="flex-1 overflow-y-auto p-5 border-r border-slate-200 dark:border-slate-800">
+          <div className="flex-1 overflow-y-auto p-4 desktop:p-5 desktop:border-r border-slate-200 dark:border-slate-800">
             {/* 事件链 */}
             <div className="mb-5">
               <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-2">
@@ -207,7 +208,7 @@ export default function EventGroupExportModal({ groupId, onClose }: EventGroupEx
           </div>
 
           {/* 右侧预览区 */}
-          <div className="w-60 p-4 overflow-y-auto bg-slate-50 dark:bg-slate-800/50 flex-shrink-0">
+          <div className="w-full p-4 overflow-y-auto bg-slate-50 dark:bg-slate-800/50 flex-shrink-0 desktop:w-60">
             <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-3">预览</h3>
             {previewEvent ? (
               <div className="space-y-3">
@@ -278,6 +279,6 @@ export default function EventGroupExportModal({ groupId, onClose }: EventGroupEx
           </div>
         </div>
       </div>
-    </div>
+    </ModalShell>
   )
 }

@@ -1,0 +1,102 @@
+import { CalendarDays, ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react'
+import DateNavigator from './DateNavigator'
+import useUIStore from '../stores/uiStore'
+import type { ViewMode } from '../types/calendar'
+import { addDays, getStartOfWeek } from '../utils/dateUtils'
+import { DAY_COUNTS, pageDate } from '../utils/calendarView'
+import { cancelEventScroll } from '../utils/scrollTarget'
+import EventChainFilter from './EventChainFilter'
+import useToolbarPopup from './useToolbarPopup'
+
+const views: { id: ViewMode; label: string; mobileLabel: string }[] = [
+  { id: 'day', label: '日', mobileLabel: '日程' },
+  { id: 'week', label: '多日', mobileLabel: '多日' },
+  { id: 'month', label: '月', mobileLabel: '月览' },
+  { id: 'agenda', label: '列表', mobileLabel: '列表' },
+]
+const periods = { day: '天', week: '时段', month: '月', agenda: '时段' }
+const monthDay = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric' })
+const fullMonth = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long' })
+const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' })
+
+function showDate(date: Date) {
+  cancelEventScroll()
+  useUIStore.getState().setCurrentDate(date)
+}
+
+export function useCalendarNavigation() {
+  const date = useUIStore(s => s.currentDate)
+  const view = useUIStore(s => s.viewMode)
+  const count = useUIStore(s => s.calendarDayCount)
+  const end = addDays(date, count - 1)
+  const year = new Date().getFullYear()
+  const dayLabel = (d: Date) => (d.getFullYear() === year ? '' : d.getFullYear() + '年') + monthDay.format(d)
+  const range = count === 1 ? dayLabel(date) : `${dayLabel(date)} – ${dayLabel(end)}`
+  const title = view === 'month' ? fullMonth.format(date) : view === 'day' ? `${dayLabel(date)} · ${weekday.format(date)}` : range
+  return { view, title, move: (direction: -1 | 1) => showDate(pageDate(date, view, count, direction)), today: () => showDate(new Date()) }
+}
+
+export function ViewSwitch({ mobile = false }: { mobile?: boolean }) {
+  const view = useUIStore(s => s.viewMode)
+  const setView = useUIStore(s => s.setViewMode)
+  return <div role="group" aria-label="日历视图" className="view-switch">
+    {views.map(mode => <button key={mode.id} aria-pressed={view === mode.id} onClick={() => setView(mode.id)}>{mobile ? mode.mobileLabel : mode.label}</button>)}
+  </div>
+}
+
+export function DateJump() {
+  const date = useUIStore(s => s.currentDate)
+  const popup = useToolbarPopup()
+  return <div ref={popup.root} className="relative date-popup-anchor">
+    <button {...popup.triggerProps} aria-label="跳转到日期" title="跳转到日期" className="calendar-control"><CalendarDays size={18} aria-hidden="true" /></button>
+    {popup.open && <DateNavigator date={date} onChoose={day => { showDate(day); popup.close() }} />}
+  </div>
+}
+
+export function CalendarFilter() {
+  const popup = useToolbarPopup()
+  const hidden = useUIStore(s => s.filterTypeIds.size + s.hiddenGroupIds.size)
+  return <div ref={popup.root} className="relative">
+    <button aria-label="筛选日历" title="筛选日历" className="calendar-control" {...popup.triggerProps}>
+      <SlidersHorizontal size={17} aria-hidden="true" />
+      {!!hidden && <span className="filter-indicator" aria-hidden="true" />}
+    </button>
+    {popup.open && <div className="toolbar-popover calendar-filter-popup p-2">
+      <p className="px-2 py-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">显示的事件类型</p>
+      <EventChainFilter />
+    </div>}
+  </div>
+}
+
+export function CalendarRangeOptions() {
+  const view = useUIStore(s => s.viewMode)
+  const count = useUIStore(s => s.calendarDayCount)
+  const setCount = useUIStore(s => s.setCalendarDayCount)
+  if (view === 'day') return null
+  return <div className="calendar-range-options">
+    {view !== 'month' && <select aria-label="显示天数" className="calendar-control" value={count} onChange={e => setCount(Number(e.target.value))}>
+      {DAY_COUNTS.map(n => <option key={n} value={n}>显示 {n} 天</option>)}
+    </select>}
+    <button className="calendar-control" onClick={() => {
+      const ui = useUIStore.getState()
+      ui.setCalendarDayCount(7)
+      showDate(getStartOfWeek(ui.currentDate))
+      ui.setViewMode(view === 'agenda' ? 'agenda' : 'week')
+    }}>标准周</button>
+  </div>
+}
+
+export default function CalendarToolbar() {
+  const nav = useCalendarNavigation()
+  return <div className="calendar-toolbar">
+    <div className="calendar-period">
+      <h2 data-calendar-period>{nav.title}</h2>
+      <div className="period-controls">
+        <button aria-label={`上一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(-1)}><ChevronLeft size={17} /></button>
+        <button className="calendar-control" onClick={nav.today}>今天</button>
+        <button aria-label={`下一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(1)}><ChevronRight size={17} /></button>
+      </div>
+    </div>
+    <div className="calendar-tools"><CalendarRangeOptions /><ViewSwitch /><DateJump /><CalendarFilter /></div>
+  </div>
+}

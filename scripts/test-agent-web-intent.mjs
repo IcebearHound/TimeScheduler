@@ -1,3 +1,4 @@
+import { openAgentFromWorkspace } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -30,7 +31,7 @@ try {
       await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ intent: 'query', message: `已接收请求 ${payloads.length}` }) } }] } })
     })
     await page.goto(`http://127.0.0.1:${server.address().port}/TimeScheduler/`)
-    await page.getByRole('button', { name: width < 500 ? '日程 Agent' : 'Agent', exact: true }).click()
+    await openAgentFromWorkspace(page, width < 500)
     await page.getByLabel('配置名称', { exact: true }).fill('网页意图测试')
     await page.getByLabel('API Key', { exact: true }).fill('synthetic')
     await page.getByRole('button', { name: '保存配置', exact: true }).click()

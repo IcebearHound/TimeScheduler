@@ -2,11 +2,12 @@
  * 事件类型定义
  */
 
-export type ReminderTime = '1w' | '3d' | '1d' | '6h' | '2h' | '30min' | '10min' | '5min' | '2min' | 'at-time'
+export type ReminderTime = '1w' | '3d' | '1d' | '6h' | '2h' | `${number}min` | 'at-time'
 
 export interface Reminder {
   id: string
   time: ReminderTime
+  label?: string
   enabled: boolean
   notified: boolean
 }

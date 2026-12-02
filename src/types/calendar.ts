@@ -2,7 +2,7 @@
  * 日期和视图相关的类型
  */
 
-export type ViewMode = 'day' | 'week' | 'month'
+export type ViewMode = 'day' | 'week' | 'month' | 'agenda'
 
 export interface TimeSlot {
   startHour: number
