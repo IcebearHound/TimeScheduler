@@ -328,6 +328,9 @@ try {
     const event = (await data(page)).events[0][1]
     const block = page.locator(`[id="event-${event.id}"]`)
     await block.scrollIntoViewIfNeeded()
+    // Measure a plain grid drag, away from the calendar's edge-autoscroll zone.
+    // A fully visible event can still end its one-hour drag at the viewport edge.
+    await block.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }))
     const handle = block.locator('.cursor-grab'), box = await handle.boundingBox()
     const geometry = await block.evaluate(el => { const column = el.closest('[data-day-column]'); return { width: column.getBoundingClientRect().width, hour: Number(column.dataset.slotHeight) } })
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
