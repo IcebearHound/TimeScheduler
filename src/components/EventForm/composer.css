@@ -32,6 +32,11 @@
 .composer-time-fields [role='group'] { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 5px; }
 .composer-time-fields button { min-height: 32px; padding: 0 9px; border: 1px solid var(--workspace-line); border-radius: 6px; background: var(--workspace-paper); color: var(--workspace-secondary); font-size: 12px; }
 .composer-time-fields button[aria-pressed='true'] { background: var(--workspace-accent-surface); border-color: var(--workspace-accent); color: var(--workspace-accent-text); }
+.composer-hint, .composer-parse { grid-column: 1/-1; margin-top: 4px; color: var(--workspace-secondary); font-size: 12px; }
+.composer-parse { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--workspace-accent-surface); color: var(--workspace-accent-text); border-radius: 8px; text-align: left; }
+.composer-parse span { flex: 1; overflow-wrap: anywhere; }
+.composer-parse b { flex: none; }
+.composer-suggest { display: block; min-height: 32px; margin-top: 4px; text-align: left; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .composer-error, .composer-overlap { font-size: 13px; line-height: 1.5; }
 .composer-error { grid-column: 1/-1; color: #b12e2d; }
 .dark .composer-error { color: #ffaaaa; }

@@ -66,10 +66,6 @@ interface UIStore {
   setIsNotificationPromptOpen: (open: boolean) => void
   isTodoModalOpen: boolean
   setIsTodoModalOpen: (open: boolean) => void
-  openPopoverEventId: string | null
-  setOpenPopoverEventId: (id: string | null) => void
-  popoverEditorId: string | null
-  setPopoverEditorId: (id: string | null) => void
 
   dialogConfig: DialogConfig | null
   showDialog: (config: DialogConfig) => void
@@ -206,10 +202,6 @@ const useUIStore = create<UIStore>()(
     setIsNotificationPromptOpen: (open) => set({ isNotificationPromptOpen: open }),
     isTodoModalOpen: false,
     setIsTodoModalOpen: (open) => set({ isTodoModalOpen: open }),
-    openPopoverEventId: null,
-    setOpenPopoverEventId: (id) => set({ openPopoverEventId: id }),
-    popoverEditorId: null,
-    setPopoverEditorId: (id) => set({ popoverEditorId: id }),
 
     dialogConfig: null,
     showDialog: (config) => set({ dialogConfig: config }),

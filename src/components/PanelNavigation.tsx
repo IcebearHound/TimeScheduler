@@ -41,11 +41,11 @@ export default function PanelNavigation() {
     }
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      if (document.querySelector('.grid-preview')) return
       if (dismiss()) { e.preventDefault(); e.stopImmediatePropagation(); return }
       // Without a dismissible layer, Escape clears the calendar interaction, not other panels.
       const ui = useUIStore.getState()
-      if (ui.popoverEditorId) ui.setPopoverEditorId(null)
-      else if (ui.selectedEventId) ui.setSelectedEvent(undefined)
+      if (ui.selectedEventId) ui.setSelectedEvent(undefined)
       else ui.triggerClosePopovers()
     }
     const observer = new MutationObserver(sync)

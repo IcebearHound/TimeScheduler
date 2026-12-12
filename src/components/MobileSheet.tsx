@@ -61,6 +61,11 @@ export default function MobileSheet({ title, closeLabel, onClose, children, fill
   }, [id])
   const height = expanded ? view.height - 32 : Math.min(view.height * .78, 680)
   return createPortal(<div data-sheet-backdrop={title} className="mobile-sheet-backdrop" style={{ top: view.top, height: view.height, zIndex: layer }}
+    onTouchEnd={e => {
+      // The backdrop and header dismiss on pointer-up. A later synthetic click can
+      // otherwise hit a time slot (or a parent sheet) after this portal unmounts.
+      if (e.cancelable && (e.target === e.currentTarget || (e.target as Element).closest('[data-sheet-drag]'))) e.preventDefault()
+    }}
     onPointerDown={e => { beganOutside.current = e.target === e.currentTarget; outsideTouch.current = beganOutside.current && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY } : null }}
     onPointerUp={e => {
       const start = outsideTouch.current; outsideTouch.current = null

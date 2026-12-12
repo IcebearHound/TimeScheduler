@@ -31,7 +31,10 @@ export function parseTimeQuery(q: string, referenceDate: Date = new Date()): { t
   const now = referenceDate
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const predicates: DatePredicate[] = []
-  let text = q
+  // Keep the weekday as a second predicate: “下周三” means next week AND Wednesday.
+  let text = q.replace(/(本周|下周)([一二三四五六日天])/g, '$1 周$2')
+    .replace(/星期/g, '周').replace(/周天/g, '周日').replace(/：/g, ':')
+    .replace(/(\d{1,2})月(\d{1,2})[日号]?/g, '$1/$2')
 
   const relativeDays: Array<[string, number]> = [['今天', 0], ['明天', 1], ['后天', 2]]
   for (const [label, offset] of relativeDays) {

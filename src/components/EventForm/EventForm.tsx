@@ -8,7 +8,6 @@ import useEventGroupStore from '../../stores/eventGroupStore'
 import useUIStore from '../../stores/uiStore'
 import ReminderSelector from './ReminderSelector'
 import { createPortal } from 'react-dom'
-import './composer.css'
 import { Reminder, EventProperty } from '../../types/event'
 
 const CN_TO_EN: Record<string, string> = {
@@ -41,8 +40,12 @@ const CUSTOM_PROP_ICONS = [
 import EventChainModal from '../EventChainModal'
 import EventTimeFields from './EventTimeFields'
 import { showEventOverlaps } from '../../app/commands'
-import { eventDraft, eventDraftChanges } from '../../utils/eventDraft'
+import { eventDraft, eventDraftChanges, isCompletionField } from '../../utils/eventDraft'
 import { generateId } from '../../utils/idGenerator'
+import { quickEntry } from '../../utils/quickEntry'
+import { useEventSchedule, toLocalDT } from './useEventSchedule'
+import { calendarRange } from '../../utils/calendarView'
+import { scrollToEventBlock } from '../../utils/scrollTarget'
 import { formatDate } from '../../utils/dateUtils'
 import usePersistenceStore from '../../stores/persistenceStore'
 import { dialogAlert } from '../../utils/dialog'
@@ -52,11 +55,8 @@ interface EventFormProps {
   defaultStart?: Date; defaultEnd?: Date
 }
 
-const toLocalDT = (d: Date) => formatDate(d, 'YYYY-MM-DDTHH:mm')
-
 export default function EventForm({ eventId, chainId, onClose, defaultStart, defaultEnd }: EventFormProps) {
   const eventStore = useEventStore.getState()
-  const events = useEventStore(s => s.events)
   const chains = useEventStore(s => s.eventChains)
   const nameInput = useRef<HTMLInputElement>(null)
   const [nameError, setNameError] = useState(false)
@@ -70,7 +70,8 @@ export default function EventForm({ eventId, chainId, onClose, defaultStart, def
   const [name, setName] = useState(editEvent?.name || '')
   const [startTime, setStartTime] = useState(startDefault)
   const [endTime, setEndTime] = useState(endDefault)
-  const duration = (+new Date(endTime) - +new Date(startTime)) / 60000
+  const schedule = useEventSchedule(startTime, endTime, eventId)
+  const { duration, overlaps, now } = schedule
   const [chainIdState, setChainIdState] = useState(editEvent?.chainId || chainId || '')
   const [typeId, setTypeId] = useState(editEvent?.typeId || (eventTypes.some(type => type.id === 'type-course') ? 'type-course' : eventTypes[0]?.id || ''))
   const [isHighlight, setIsHighlight] = useState(editEvent?.isHighlight || false)
@@ -82,10 +83,8 @@ export default function EventForm({ eventId, chainId, onClose, defaultStart, def
   const [editingCustomPropIcon, setEditingCustomPropIcon] = useState<string | null>(null)
   const [showTimePicker, setShowTimePicker] = useState(false)
   const [properties, setProperties] = useState<EventProperty>(() => editEvent ? eventDraft(editEvent).properties : {})
-  const overlaps = useMemo(() => {
-    const start = new Date(startTime), end = new Date(endTime)
-    return end > start ? [...events.values()].filter(event => event.id !== eventId && event.startTime < end && event.endTime > start) : []
-  }, [startTime, endTime, eventId, events])
+  const suggestion = useMemo(() => !editEvent ? quickEntry(name, new Date(startTime), now, duration) : undefined,
+    [name, startTime, now, duration, editEvent])
   const [showChainModal, setShowChainModal] = useState(false)
   const [chainModalKey, setChainModalKey] = useState(0)
 
@@ -100,7 +99,7 @@ export default function EventForm({ eventId, chainId, onClose, defaultStart, def
     return { name, storeKey: CN_TO_EN[name] || name, isCustom: false }
   })
   for (const key of Object.keys(properties)) {
-    if (allFields.some(f => f.storeKey === key)) continue
+    if (isCompletionField(key) || allFields.some(f => f.storeKey === key)) continue
     const name = Object.entries(CN_TO_EN).find(([, value]) => value === key)?.[0] || (key === 'notes' ? '备注' : key)
     allFields.push({ name, storeKey: key, isCustom: true })
   }
@@ -142,6 +141,13 @@ export default function EventForm({ eventId, chainId, onClose, defaultStart, def
         overlaps.length ? () => showEventOverlaps(savedId) : undefined, [{ type: 'event', id: savedId, name: value.name }])
     }
     onClose()
+    if (!eventId || startTime !== startDefault) {
+      const ui = useUIStore.getState()
+      const [from, until] = calendarRange(ui.currentDate, ui.viewMode, ui.calendarDayCount)
+      if (value.startTime < from || value.startTime >= until) ui.setCurrentDate(value.startTime)
+      if (ui.viewMode !== 'month') scrollToEventBlock(id)
+      ui.setFlashEventId(id)
+    }
   }
 
   return (
@@ -161,16 +167,21 @@ export default function EventForm({ eventId, chainId, onClose, defaultStart, def
             <input ref={nameInput} id="composer-name" autoFocus required maxLength={200} value={name} placeholder="事件名称 *"
               aria-invalid={nameError || undefined} aria-describedby={nameError ? 'composer-name-error' : undefined}
               onChange={e => { setName(e.target.value); setNameError(false) }} />
+            {suggestion ? <button className="composer-parse" type="button" onClick={() => {
+              setName(suggestion.name)
+              setStartTime(toLocalDT(suggestion.start))
+              setEndTime(toLocalDT(suggestion.end))
+              if (suggestion.location) setProperties(p => ({ ...p, location: suggestion.location }))
+              nameInput.current?.focus()
+            }}>
+              <Clock size={15} />
+              <span>{formatDate(suggestion.start, 'MM月DD日 HH:mm')} – {formatDate(suggestion.end, +suggestion.end - +suggestion.start >= 86400000 || suggestion.start.getDate() !== suggestion.end.getDate() ? 'MM月DD日 HH:mm' : 'HH:mm')}{suggestion.location && ' · ' + suggestion.location}</span>
+              <b>应用</b>
+            </button> : !editEvent && !name && !nameError && <p className="composer-hint">试试输入「明天 14:00–16:00 自习 @图书馆」</p>}
             {nameError && <span id="composer-name-error" className="composer-error" role="alert">请输入事件名称。</span>}
           </div>
-          <EventTimeFields start={startTime} end={endTime} expanded={showTimePicker} toggle={() => setShowTimePicker(!showTimePicker)}
-            onStart={value => {
-              setStartTime(value)
-              const t = +new Date(value)
-              if (Number.isFinite(t)) setEndTime(toLocalDT(new Date(t + (duration > 0 ? duration : 60) * 60000)))
-            }} onEnd={setEndTime}
-            onDuration={minutes => setEndTime(toLocalDT(new Date(+new Date(startTime) + minutes * 60000)))}
-            overlaps={overlaps} />
+          <EventTimeFields schedule={schedule} expanded={showTimePicker} toggle={() => setShowTimePicker(!showTimePicker)}
+            onStart={setStartTime} onEnd={setEndTime} />
           <div className="composer-classification">
             <label><span className="composer-label">事件类型</span><select aria-label="事件类型" value={typeId} onChange={e => setTypeId(e.target.value)}>
               {eventTypes.map(t => <option key={t.id} value={t.id}>{t.emoji} {t.name}</option>)}
@@ -260,7 +271,7 @@ export default function EventForm({ eventId, chainId, onClose, defaultStart, def
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                     const v = (e.target as HTMLInputElement).value.trim()
-                    if (v && !(v in properties) && !allFields.some(field => field.name === v || field.storeKey === v)) { setProperties(p => ({ ...p, [v]: '' })); setCustomPropIcons(p => ({ ...p, [v]: customPropIcon })); (e.target as HTMLInputElement).value = '' }
+                    if (v && !isCompletionField(v) && !(v in properties) && !allFields.some(field => field.name === v || field.storeKey === v)) { setProperties(p => ({ ...p, [v]: '' })); setCustomPropIcons(p => ({ ...p, [v]: customPropIcon })); (e.target as HTMLInputElement).value = '' }
                     e.preventDefault()
                   }
                 }} />

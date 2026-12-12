@@ -98,6 +98,7 @@ try {
   await page.getByRole('button', { name: '工具', exact: true }).tap()
   await page.getByRole('button', { name: '导入课表', exact: true }).tap()
   let sheet = page.locator('[data-mobile-sheet="导入课程表"]'); await check(sheet); await closeTap(sheet)
+  assert.equal(await page.locator('[data-mobile-sheet]').count(), 0, 'Closing import must not tap through to the calendar')
   await settings(); sheet = page.locator('[data-mobile-sheet="设置"]'); await check(sheet)
   await sheet.getByRole('button', { name: '事件类型管理' }).tap()
   sheet = page.locator('[data-mobile-sheet="事件类型"]'); await check(sheet); await outside(sheet)

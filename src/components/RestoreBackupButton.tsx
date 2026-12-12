@@ -1,3 +1,4 @@
+import { History } from 'lucide-react'
 import { useRef } from 'react'
 import { installArchive } from '../integrations/archive'
 import { validateSnapshot } from '../integrations/contracts'
@@ -7,7 +8,7 @@ import useUIStore from '../stores/uiStore'
 export default function RestoreBackupButton({ className, fileLabel = '选择完整备份' }: { className: string; fileLabel?: string }) {
   const file = useRef<HTMLInputElement>(null)
   return <>
-    <button type="button" className={className} onClick={() => file.current?.click()}>恢复备份</button>
+    <button type="button" className={className} onClick={() => file.current?.click()}><History aria-hidden="true" size={16} />恢复备份</button>
     <input ref={file} aria-label={fileLabel} type="file" accept=".json" hidden onChange={async e => {
       const chosen = e.target.files?.[0]; e.target.value = ''
       if (!chosen) return

@@ -92,7 +92,7 @@ interface EventStore {
   applyAllBatchRules: (chainId: string) => void
   setSemesterStartDate: (date: Date) => void
   togglePinEvent: (eventId: string) => void
-  reorderTodo: (eventIds: string[]) => void
+  reorderTodo: (eventIds: string[], move?: { id: string; pinned: boolean; isHighlight?: boolean }) => void
   toggleChainIncludeInTodo: (chainId: string) => void
 
   addEventType: (type: Omit<EventType, 'id'>) => EventType
@@ -636,7 +636,7 @@ const useEventStore = create<EventStore>()(
       get().updateEvent(eventId, { pinned: !event.pinned })
     },
 
-    reorderTodo: (eventIds) => {
+    reorderTodo: (eventIds, move) => {
       const aff = eventIds.map(id => {
         const evt = get().events.get(id)
         return { type: 'event' as const, id, name: evt?.name || id }
@@ -647,7 +647,7 @@ const useEventStore = create<EventStore>()(
         eventIds.forEach((id, index) => {
           const existing = ne.get(id)
           if (existing) {
-            ne.set(id, { ...existing, todoOrder: index, updatedAt: new Date() })
+            ne.set(id, { ...existing, ...(move?.id === id ? move : {}), todoOrder: index, updatedAt: new Date() })
           }
         })
         return { events: ne }

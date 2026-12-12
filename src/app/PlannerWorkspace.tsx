@@ -70,12 +70,11 @@ export default function PlannerWorkspace() {
     <div className="app-main flex flex-1 overflow-hidden">
       <WorkspaceSidebars>
         <main id="calendar-main" tabIndex={-1} aria-label="日历工作台" className="calendar-container min-w-0 flex-1 flex flex-col outline-none">
-          <div className="calendar-workspace-header">
-            <WorkspaceOverview />
-            {!mobile && <CalendarToolbar />}
-          </div>
+          <h1 className="sr-only">日程工作台</h1>
+          {!mobile && <div className="calendar-workspace-header"><CalendarToolbar /></div>}
           <CalendarEmptyState />
           <TimeTable />
+          <WorkspaceOverview />
         </main>
       </WorkspaceSidebars>
     </div>

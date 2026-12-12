@@ -15,7 +15,6 @@ import CourseTaskIcon from './CourseTaskIcon'
 import { buildCourseTaskSchedule } from '../utils/courseTaskSchedule'
 
 export default function TodoView({ embedded = false, onNavigate }: { embedded?: boolean; onNavigate?: () => void }) {
-  const setSelectedEvent = useUIStore((s) => s.setSelectedEvent)
   const todoHighlightDays = useUIStore((s) => s.todoHighlightDays)
   const setTodoHighlightDays = useUIStore((s) => s.setTodoHighlightDays)
   const todoUpcomingDays = useUIStore((s) => s.todoUpcomingDays)
@@ -105,7 +104,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
 
   const highlightEvents = useMemo(() =>
     allEvents.filter(e =>
-      !e.pinned && e.isHighlight && e.startTime >= todayStart && e.startTime <= highlightCutoff
+      !e.pinned && e.isHighlight && e.endTime > todayStart && e.startTime <= highlightCutoff
     ).sort((a, b) => {
       if (a.todoOrder !== undefined && b.todoOrder !== undefined) return a.todoOrder - b.todoOrder
       if (a.todoOrder !== undefined) return -1
@@ -117,7 +116,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
   const upcomingEvents = useMemo(() =>
     allEvents.filter(e =>
       !e.pinned && !e.isHighlight &&
-      e.startTime >= todayStart && e.startTime <= upcomingCutoff &&
+      e.endTime > todayStart && e.startTime <= upcomingCutoff &&
       isInTodo(e)
     ).sort((a, b) => {
       if (a.todoOrder !== undefined && b.todoOrder !== undefined) return a.todoOrder - b.todoOrder
@@ -158,8 +157,9 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
   const hasMatches = sections.some(section => section.events.length > 0)
 
   function handleReorder() {
-    const ids = [...pinnedEvents, ...highlightEvents, ...upcomingEvents].map(e => e.id)
+    const ids = [...allTodoEvents].sort((a, b) => +a.startTime - +b.startTime).map(e => e.id)
     reorderTodo(ids)
+    useUIStore.getState().addToast('已按时间重排各分区')
   }
 
   function toggleSection(key: string) {
@@ -216,17 +216,9 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
     const toIdx = ids.indexOf(targetId)
     if (toIdx === -1) return
 
-    // 确定目标事件所在分区，同步拖拽事件的分区状态
     const targetEvent = eventStore.getEvent(targetId)
-    if (targetEvent) {
-      if (targetEvent.pinned) {
-        useEventStore.getState().updateEvent(droppedId, { pinned: true })
-      } else if (targetEvent.isHighlight) {
-        useEventStore.getState().updateEvent(droppedId, { isHighlight: true, pinned: false })
-      } else {
-        useEventStore.getState().updateEvent(droppedId, { pinned: false, isHighlight: false })
-      }
-    }
+    if (!targetEvent || fromIdx < 0) return
+    const section = targetEvent.pinned ? { pinned: true } : { pinned: false, isHighlight: targetEvent.isHighlight }
 
     const newIds = [...ids]
     if (fromIdx !== -1) newIds.splice(fromIdx, 1)
@@ -235,9 +227,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
       : (toIdx > fromIdx ? toIdx - 1 : toIdx)
     newIds.splice(Math.max(0, fromIdx === -1 ? toIdx + (dropPos === 'below' ? 1 : 0) : insertIdx), 0, droppedId)
 
-    requestAnimationFrame(() => {
-      reorderTodo(newIds)
-    })
+    reorderTodo(newIds, { id: droppedId, ...section })
   }
 
   function handleDragEnd() {
@@ -266,7 +256,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
     <>
     <div
       data-todo-view
-      className={`${embedded ? 'min-h-64' : 'h-full'} todo-view w-full flex flex-col overflow-hidden`}
+      className={`${embedded ? 'min-h-64' : 'h-full overflow-hidden'} todo-view w-full flex flex-col`}
       onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move' }}
       onDrop={(e) => {
         e.preventDefault()
@@ -276,7 +266,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
         }
         setDragId(null); dragIdRef.current = null; setDragPosition(null)
       }}>
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700/60 flex-shrink-0"
+      <div className="todo-heading flex items-center justify-between px-4 pt-3 pb-1 flex-shrink-0"
         onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move' }}
         onDrop={(e) => {
           e.preventDefault(); e.stopPropagation()
@@ -286,17 +276,17 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
           }
           setDragId(null); dragIdRef.current = null; setDragPosition(null)
         }}>
-        <div className="min-w-0"><h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100"><ListTodo size={18} className="text-indigo-500" />待办清单</h2><p className="mt-1 text-xs text-slate-500">{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</p></div>
+        <div className="min-w-0"><h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">待办清单</h2></div>
         <div className="flex items-center gap-1">
-          <button onClick={handleReorder} className="todo-icon-button" aria-label="一键重排" title="重排其他安排；课程任务始终按时间排序">
+          {allTodoEvents.length > 1 && <button onClick={handleReorder} className="todo-icon-button" aria-label="一键重排" title="按时间重排各分区">
             <RefreshCw size={16} />
-          </button>
+          </button>}
           <div className="relative flex items-center" ref={settingsWrapperRef}>
             <button onClick={() => setShowSettings(!showSettings)} className="todo-icon-button" aria-label="Todo 设置" aria-expanded={showSettings} title="Todo 设置">
               <Settings size={16} />
             </button>
             {showSettings && (
-              <div className="absolute right-0 top-full mt-1 w-60 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200/60 dark:border-slate-700/60 p-3 z-50 space-y-3" onClick={(e) => e.stopPropagation()}>
+              <div className="todo-settings absolute right-0 top-full mt-1 w-60 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200/60 dark:border-slate-700/60 p-3 z-50 space-y-3" onClick={(e) => e.stopPropagation()}>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">重点事项时间范围（天）</label>
                   <input aria-label="重点事项时间范围（天）" type="number" min={1} max={365} value={todoHighlightDays}
@@ -342,25 +332,24 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
         </div>
       </div>
 
-      {hasItems && <div className="shrink-0 space-y-3 px-3 py-3">
-        <div className="grid grid-cols-2 gap-2">
-          {statistics.map(item => <div key={item.key} data-todo-stats={item.key} className="min-w-0 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-700 dark:bg-slate-800">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{item.name}</p>
-            <p className="mt-1 text-[10px] text-slate-500">{item.scope}</p>
-            <p className="mt-1 text-xs text-slate-500"><strong className="mr-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{item.events.length - item.completed}</strong>待完成</p>
-            <p className="mt-1 text-[10px] tabular-nums text-slate-500">已完成 {item.completed} / 共 {item.events.length} 项</p>
-            <div role="progressbar" aria-label={`${item.name}完成进度`} aria-valuemin={0} aria-valuemax={item.events.length || 1} aria-valuenow={item.completed} className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700"><div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${item.events.length ? item.completed / item.events.length * 100 : 0}%` }} /></div>
+      {hasItems && <div className="shrink-0 space-y-3 px-4 pt-1 pb-2">
+        <div className="todo-progress">
+          {statistics.map(item => <div key={item.key} data-todo-stats={item.key} title={item.scope + ' · 已完成 ' + item.completed + ' / ' + item.events.length}>
+            <div><span>{item.key === 'events' ? '近期日程' : '课程任务 · 7 天'}</span><b>{item.completed} / {item.events.length}</b></div>
+            <div role="progressbar" aria-label={`${item.name}完成进度`} aria-valuemin={0} aria-valuemax={item.events.length || 1} aria-valuenow={item.completed}>
+              <div style={{ width: `${item.events.length ? item.completed / item.events.length * 100 : 0}%` }} />
+            </div>
           </div>)}
         </div>
-        <div role="group" aria-label="筛选待办状态" className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-          {([{ id: 'all', name: '全部' }, { id: 'pending', name: '待完成' }, { id: 'completed', name: '已完成' }] as const).map(item => <button key={item.id} aria-pressed={filter === item.id} onClick={() => { setFilter(item.id); setShowAll(false) }} className={`min-h-10 min-w-0 flex-1 rounded-lg px-1 text-xs font-medium transition-colors ${filter === item.id ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'}`}>{item.name}</button>)}
+        <div role="group" aria-label="筛选待办状态" className="view-switch todo-filters">
+          {([{ id: 'all', name: '全部' }, { id: 'pending', name: '待完成' }, { id: 'completed', name: '已完成' }] as const).map(item => <button key={item.id} aria-pressed={filter === item.id} onClick={() => { setFilter(item.id); setShowAll(false) }} >{item.name}</button>)}
         </div>
       </div>}
-      <div className={`${embedded ? '' : 'min-h-0 flex-1 overflow-y-auto'} space-y-3 px-3 pb-4`}>
+      <div className={`${embedded ? '' : 'min-h-0 flex-1 overflow-y-auto'} space-y-1 px-3 pb-4`}>
         {!hasItems && <div className="todo-empty">
           <span aria-hidden="true"><ListTodo size={25} strokeWidth={1.6} /></span>
-          <h3>清单里还没有安排</h3>
-          <p>{events.size ? '当前范围内没有待办，可以调整天数或来源。' : '近期日程和课程任务会按时间出现在这里。'}</p>
+          <h3>暂无待办</h3>
+          <p>{events.size ? '当前范围内没有待办，可以调整天数或来源。' : '添加日程或课程任务后，就能在这里勾选完成。'}</p>
           {events.size > 0 && <button onClick={() => setShowSettings(true)}>调整显示范围</button>}
         </div>}
         {hasItems && !hasMatches && !dragId && <div className="todo-empty"><h3>{filter === 'completed' ? '还没有已完成的事项' : '当前清单已全部完成'}</h3><button onClick={() => setFilter('all')}>查看全部事项</button></div>}
@@ -379,7 +368,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
           {!collapsedSections.has(section.key) && <div className="space-y-2">
             {section.events.length === 0 && dragId && <p className="rounded-xl border border-dashed border-slate-200 px-3 py-3 text-xs leading-relaxed text-slate-400 dark:border-slate-700">{filter === 'all' ? section.empty : '没有符合筛选条件的事项。'}</p>}
             {(section.key === 'upcoming' && !showAll ? section.events.slice(0, 10) : section.events).map(event => <TodoItem key={event.id} event={event} now={now}
-              sequence={courseSchedule.entries.get(event.id)?.sequence} selected={selectedTodoId === event.id} onSelect={() => setSelectedTodoId(event.id)} onDoubleClick={() => jumpToEvent(event)}
+              sequence={courseSchedule.entries.get(event.id)?.sequence} selected={selectedTodoId === event.id} onSelect={() => setSelectedTodoId(selectedTodoId === event.id ? null : event.id)} onDoubleClick={() => jumpToEvent(event)}
               onTogglePin={() => togglePinEvent(event.id)} onToggleHighlight={() => handleToggleHighlight(event.id)}
               onDragStart={handleDragStart} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop} onDragEnd={handleDragEnd}
               onContextMenu={handleContextMenu} dragId={dragId} dragPosition={dragId && dragOverId.current === event.id ? dragPosition : null} eventStore={eventStore} />)}
@@ -464,23 +453,23 @@ function TodoItem({ event, now, sequence, selected, onSelect, onDoubleClick, onT
       {dragPosition === 'above' && (
         <div className="h-0.5 bg-accent-500 mx-3 rounded pointer-events-none" />
       )}
-      <article data-todo-event={event.id} data-completed={completed} onClick={onSelect} onDoubleClick={onDoubleClick}
+      <article data-todo-event={event.id} data-kind={kind} data-completed={completed} onClick={onSelect} onDoubleClick={onDoubleClick}
         className={`todo-card ${kind === '考试' && !completed ? 'todo-exam-card' : ''} ${selected ? 'is-selected' : ''} ${completed ? 'is-completed' : ''}`}>
-        <div className="flex items-start gap-2">
+        <div className="flex items-start gap-1">
           <button type="button" role="checkbox" aria-checked={completed} aria-label={`${kind === '实验验收' ? '验收' : task ? '提交' : '完成'}：${event.name}`} title={completed ? '标记为待完成' : kind === '实验验收' ? '标记为已验收' : task ? '标记为已提交' : '标记为已完成'}
             onDoubleClick={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); const current = useEventStore.getState().events.get(event.id); if (current) useEventStore.getState().updateEvent(event.id, { properties: completionProperties(current, !completed, new Date(), kind === '实验课' || kind === '考试') }) }}
             className="todo-check shrink-0"><span className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${completed ? 'border-indigo-500 bg-indigo-500 text-white' : 'border-slate-300 dark:border-slate-500'}`}>{completed && <Check size={13} strokeWidth={3} />}</span></button>
-          <div className="min-w-0 flex-1 py-1.5">
+          <div className="min-w-0 flex-1 py-1.5 todo-copy">
             {kind && <span className="mb-1 flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-300"><CourseTaskIcon kind={kind} size={12} />{kind}{sequence !== undefined ? ` · 第 ${sequence} 次` : ''}</span>}
             {kind === '考试' && !completed && +event.endTime >= +now && +event.startTime - +now <= 7 * 86400000 && <p className="mb-1 text-sm font-bold text-rose-600">{+event.startTime <= +now ? '考试正在进行' : `距考试 ${Math.ceil((+event.startTime - +now) / 3600000)} 小时`}</p>}
             <p className={`break-words text-sm font-medium leading-5 ${completed ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-100'}`}>{event.name}</p>
             <p className={`mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs ${status === '已逾期' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}><Clock size={12} aria-hidden="true" /><span>{fmtDate(when)} {fmtTime(when)}{task ? ' 截止' : ` – ${fmtDate(new Date(event.endTime)) !== fmtDate(when) ? fmtDate(new Date(event.endTime)) + ' ' : ''}${fmtTime(new Date(event.endTime))}`}</span></p>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]"><span className="max-w-full truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-500 dark:bg-slate-700 dark:text-slate-300" title={chain?.name || type?.name}>{type?.emoji || '📌'} {chain?.name || type?.name || '独立事件'}</span>{status && <span className={`rounded-md px-1.5 py-0.5 ${completed ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400' : status === '已逾期' ? 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300'}`}>{status}</span>}</div>
+            <div className="todo-meta mt-1 flex flex-wrap items-center gap-1.5 text-xs"><span className="max-w-full truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-500 dark:bg-slate-700 dark:text-slate-300" title={chain?.name || type?.name}>{type?.emoji || '📌'} {chain?.name || type?.name || '独立事件'}</span>{status && <span className={`rounded-md px-1.5 py-0.5 ${completed ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400' : status === '已逾期' ? 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300'}`}>{status}</span>}</div>
           </div>
         </div>
-        <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-1 dark:border-slate-700" onDoubleClick={e => e.stopPropagation()}>
+        <div className="todo-actions" onDoubleClick={e => e.stopPropagation()}>
           {kind ? <span className="ml-2 text-[10px] text-slate-400">按{task ? '截止' : '上课'}时间排序</span> : <GripVertical size={14} aria-hidden="true" className="ml-2 cursor-grab text-slate-300 dark:text-slate-600" />}
-          <div className="flex items-center gap-0.5">
+          <div className="flex items-center">
             {!kind && <button className="todo-icon-button" aria-label={event.pinned ? '取消置顶' : '置顶'} aria-pressed={!!event.pinned} title={event.pinned ? '取消置顶' : '置顶'} onClick={e => { e.stopPropagation(); onTogglePin() }}><Pin size={15} className={event.pinned ? 'fill-indigo-100 text-indigo-500 dark:fill-indigo-950' : ''} /></button>}
             <button className="todo-icon-button" aria-label={event.isHighlight ? '取消重点' : '标记重点'} aria-pressed={event.isHighlight} title={event.isHighlight ? '取消重点' : '标记重点'} onClick={e => { e.stopPropagation(); onToggleHighlight() }}><Star size={15} className={event.isHighlight ? 'fill-amber-400 text-amber-400' : ''} /></button>
             <button className="todo-icon-button" aria-label={`更多操作：${event.name}`} title="更多操作" onClick={e => { e.stopPropagation(); onContextMenu(e, event) }}><MoreHorizontal size={16} /></button>

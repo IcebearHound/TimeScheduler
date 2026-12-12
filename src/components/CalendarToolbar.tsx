@@ -1,4 +1,7 @@
-import { CalendarDays, ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react'
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import AvailabilityDialog from './AvailabilityDialog'
+import { ChevronDown, ChevronLeft, ChevronRight, Clock, SlidersHorizontal } from 'lucide-react'
 import DateNavigator from './DateNavigator'
 import useUIStore from '../stores/uiStore'
 import type { ViewMode } from '../types/calendar'
@@ -44,13 +47,23 @@ export function ViewSwitch({ mobile = false }: { mobile?: boolean }) {
   </div>
 }
 
-export function DateJump() {
+export function DateJump({ title, mobile = false }: { title: string; mobile?: boolean }) {
   const date = useUIStore(s => s.currentDate)
   const popup = useToolbarPopup()
   return <div ref={popup.root} className="relative date-popup-anchor">
-    <button {...popup.triggerProps} aria-label="跳转到日期" title="跳转到日期" className="calendar-control"><CalendarDays size={18} aria-hidden="true" /></button>
+    <h2 aria-label={title}><button {...popup.triggerProps} aria-label="跳转到日期" title="跳转到日期" className="period-title">
+      <span className={mobile ? 'mobile-date' : ''} data-calendar-period>{title}</span><ChevronDown size={16} aria-hidden="true" />
+    </button></h2>
     {popup.open && <DateNavigator date={date} onChoose={day => { showDate(day); popup.close() }} />}
   </div>
+}
+
+export function FindTime() {
+  const [open, setOpen] = useState(false)
+  return <>
+    <button className="calendar-control find-time" aria-label="找空档" title="查找空闲时间" onClick={() => setOpen(true)}><Clock size={16} aria-hidden="true" /><span>找空档</span></button>
+    {open && createPortal(<AvailabilityDialog onClose={() => setOpen(false)} />, document.body)}
+  </>
 }
 
 export function CalendarFilter() {
@@ -75,7 +88,7 @@ export function CalendarRangeOptions() {
   if (view === 'day') return null
   return <div className="calendar-range-options">
     {view !== 'month' && <select aria-label="显示天数" className="calendar-control" value={count} onChange={e => setCount(Number(e.target.value))}>
-      {DAY_COUNTS.map(n => <option key={n} value={n}>显示 {n} 天</option>)}
+      {DAY_COUNTS.map(n => <option key={n} value={n}>{n} 天</option>)}
     </select>}
     <button className="calendar-control" onClick={() => {
       const ui = useUIStore.getState()
@@ -90,13 +103,13 @@ export default function CalendarToolbar() {
   const nav = useCalendarNavigation()
   return <div className="calendar-toolbar">
     <div className="calendar-period">
-      <h2 data-calendar-period>{nav.title}</h2>
+      <DateJump title={nav.title} />
       <div className="period-controls">
         <button aria-label={`上一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(-1)}><ChevronLeft size={17} /></button>
         <button className="calendar-control" onClick={nav.today}>今天</button>
         <button aria-label={`下一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(1)}><ChevronRight size={17} /></button>
       </div>
     </div>
-    <div className="calendar-tools"><CalendarRangeOptions /><ViewSwitch /><DateJump /><CalendarFilter /></div>
+    <div className="calendar-tools"><ViewSwitch /><CalendarRangeOptions /><CalendarFilter /><FindTime /></div>
   </div>
 }

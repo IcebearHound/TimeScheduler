@@ -3,6 +3,11 @@ import { Event } from '../types/event'
 export type EventDraft = Pick<Event, 'name' | 'typeId' | 'chainId' | 'startTime' | 'endTime' | 'properties' | 'reminders'>
 const aliases: Record<string, string> = { '地点': 'location', '授课老师': 'teacher', '课序号': 'courseCode', '考试形式': 'examForm', '监考老师': 'supervisor', '实验指导老师': 'labTeacher', '实验内容': 'labContent' }
 
+// These keys are written together by the completion control, not free-form text fields.
+export function isCompletionField(key: string) {
+  return key === 'completed' || key === 'completedAt' || key === 'classCompletionOverride'
+}
+
 export function eventDraft(event: EventDraft): EventDraft {
   const properties = { ...event.properties }
   for (const [alias, field] of Object.entries(aliases)) {

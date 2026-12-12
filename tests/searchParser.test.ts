@@ -24,6 +24,14 @@ test('uses Monday-based half-open boundaries for current week', () => {
   assert.equal(result.dateFilter(new Date(2026, 7, 17, 0, 0)), false)
 })
 
+test('Chinese weekdays and calendar dates combine without leaking into the keyword', () => {
+  const next = parseTimeQuery('下周三 10：00 统计学', referenceDate)
+  assert.equal(next.text, '统计学')
+  assert.equal(next.dateFilter?.(new Date(2026, 7, 19, 10)), true)
+  assert.equal(next.dateFilter?.(new Date(2026, 7, 18, 10)), false)
+  assert.equal(parseTimeQuery('8月19日 星期三', referenceDate).dateFilter?.(new Date(2026, 7, 19)), true)
+})
+
 test('does not leak the next week boundary into a week result', () => {
   const result = parseTimeQuery('下周', referenceDate)
 

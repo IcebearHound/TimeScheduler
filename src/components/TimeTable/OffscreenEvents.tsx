@@ -54,11 +54,11 @@ export default function OffscreenEvents({ date, events, height }: { date: Date; 
   return <div ref={ref} className="pointer-events-none absolute inset-0 z-20">
     <div data-calendar-edge-layer className="calendar-edge-layer">
       {([['上方', hidden.above], ['下方', hidden.below]] as const).map(([label, items]) => items.length > 0 && (
-        <section key={label} aria-label={`${label}未完整显示的事件`} className={`pointer-events-auto absolute inset-x-0.5 rounded-lg border border-accent-200 bg-white/95 text-slate-700 shadow-md backdrop-blur dark:bg-slate-800/95 dark:text-slate-200 dark:border-slate-600 ${label === '上方' ? 'top-0' : 'bottom-0'}`}>
-          <div className="px-2 text-[10px] font-semibold">{label === '上方' ? '↑' : '↓'} {label}还有 {items.length} 项</div>
-          <div className="max-h-14 overflow-y-auto overscroll-contain">
-            {items.map(e => <button key={e.id} onClick={() => jump(e)} title={`${e.name} · ${time(e.startTime)} — ${time(e.endTime)}`} className="block w-full border-t border-slate-100 px-2 py-1 text-left text-[10px] hover:bg-accent-50 dark:border-slate-700/60 dark:hover:bg-slate-700">
-              <span className="block truncate font-medium">{e.name}</span><span className="block opacity-75">{new Date(e.startTime).toDateString() === new Date(e.endTime).toDateString() ? `${shortTime(e.startTime)} – ${shortTime(e.endTime)}` : <>{time(e.startTime)}<br />至 {time(e.endTime)}</>}</span>
+        <section key={label} aria-label={`${label}未完整显示的事件`} className={`edge-note pointer-events-auto absolute inset-x-0.5 ${label === '上方' ? 'top-0' : 'bottom-0'}`}>
+          <span aria-hidden="true">{label === '上方' ? '↑' : '↓'}{items.length > 1 ? items.length : ''}</span>
+          <div className="min-w-0 flex-1 max-h-16 overflow-y-auto">
+            {items.map(e => <button key={e.id} onClick={() => jump(e)} aria-label={`${e.name} · ${time(e.startTime)} — ${time(e.endTime)}`} title={`${e.name} · ${time(e.startTime)} — ${time(e.endTime)}`} className="edge-jump">
+              <span className="truncate">{e.name}</span><time>{shortTime(e.startTime)}</time>
             </button>)}
           </div>
         </section>

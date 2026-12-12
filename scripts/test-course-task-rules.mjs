@@ -163,7 +163,7 @@ try {
     await quick.getByRole('button', { name: '打开详情', exact: true }).click()
     await page.getByLabel('所属事件链', { exact: true }).selectOption('other'); await save()
     assert.equal((await stored()).events.find(([id]) => id === homework.id)[1].chainId, 'other')
-    await tab('TODO')
+    await tab('待办')
     assert.equal(await page.locator(`[data-todo-event="${classes[4].id}"]`).count(), 0, 'Skipped class must not be in TODO')
     assert.equal(await page.locator('.todo-exam-card').count(), 1)
     await page.getByRole('button', { name: '定位：电路作业', exact: true }).click()

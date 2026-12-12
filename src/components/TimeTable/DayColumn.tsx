@@ -11,12 +11,14 @@ import { createPortal } from 'react-dom'
 import { timelineLayout } from '../../utils/timelineLayout'
 import useDismissiblePanel from '../../utils/useDismissiblePanel'
 import ModalShell from '../ModalShell'
+import useGridDrag from './useGridDrag'
 import { openNewEventAt } from '../../app/commands'
 
 interface DayColumnProps { date: Date; events: Event[]; slotHeight: number; now: Date }
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 export default function DayColumn({ date, events, slotHeight: slotH, now }: DayColumnProps) {
-  const containerRef = useRef<HTMLDivElement>(null)
+  const drag = useGridDrag()
+  const mobile = useLayoutStore(s => s.isMobile)
   const blankMenuRef = useRef<HTMLDivElement>(null)
   const slotLongPressRef = useRef<number | null>(null)
   const slotTouchStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -32,7 +34,7 @@ export default function DayColumn({ date, events, slotHeight: slotH, now }: DayC
   const totalH = 24 * slotH
   const { blocks, overflow } = useMemo(() => timelineLayout(events, date, selectedEventId), [events, date, selectedEventId])
 
-  function handleDoubleClickSlot(h: number) {
+  function createAt(h: number) {
     const start = new Date(date)
     start.setHours(h, 0, 0, 0)
     openNewEventAt(start)
@@ -62,30 +64,36 @@ export default function DayColumn({ date, events, slotHeight: slotH, now }: DayC
   useEffect(() => clearSlotLongPress, [])
 
   return (
-    <div ref={containerRef} data-day-column data-slot-height={slotH} className={`calendar-day-column relative ${now.toDateString() === date.toDateString() ? 'is-today' : ''}`} style={{ minHeight: totalH }}>
+    <div data-day-column data-slot-height={slotH} className={`calendar-day-column relative ${date.getDay() === 0 || date.getDay() === 6 ? 'is-weekend' : ''} ${now.toDateString() === date.toDateString() ? 'is-today' : ''}`} style={{ minHeight: totalH }}>
       <OffscreenEvents date={date} events={events} height={totalH} />
+      {drag.ghost}
       {HOURS.map(hour => (
           <div key={hour} className="calendar-slot relative group cursor-pointer"
           style={{ height: slotH }}
-          onPointerDown={event => startSlotLongPress(event, hour)}
+          onPointerDown={event => {
+            if (event.pointerType === 'touch') { drag.suppressClick.current = false; startSlotLongPress(event, hour) }
+            else drag.begin(event, { kind: 'create', date })
+          }}
           onPointerMove={moveSlotTouch}
           onPointerUp={clearSlotLongPress}
           onPointerCancel={clearSlotLongPress}
           onClick={e => {
-            if ((e.target as HTMLElement).closest('.event-block')) return
-            useUIStore.getState().setSelectedEvent(undefined)
-            useUIStore.getState().clearMultiSelect()
+            if (drag.suppressClick.current || blankMenu) return
+            const ui = useUIStore.getState()
+            ui.setSelectedEvent(undefined)
+            ui.clearMultiSelect()
+            if (mobile) createAt(hour)
           }}
-          onDoubleClick={e => { if ((e.target as HTMLElement).closest('.event-block') || (e.target as HTMLElement).closest('button')) return; handleDoubleClickSlot(hour) }}
+          onDoubleClick={() => { if (!mobile) createAt(hour) }}
           onContextMenu={e => { if ((e.target as HTMLElement).closest('.event-block')) return; e.preventDefault(); e.stopPropagation(); setBlankMenu({ x: e.clientX, y: e.clientY, hour }) }}>
-          <div className="absolute inset-0 opacity-0 group-hover:opacity-100 bg-accent-400/5 flex items-center justify-center text-blue-600 dark:text-blue-400 text-xs font-medium transition-all pointer-events-none"><span className="hidden desktop:inline">双击创建事件</span><span className="desktop:hidden">长按创建事件</span></div>
+          <span className="slot-hint" aria-hidden="true"><Plus size={14} />{String(hour).padStart(2, '0')}:00</span>
         </div>
       ))}
       {now.toDateString() === date.toDateString() && <div data-current-time role="img" aria-label={`当前时间 ${now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`} className="calendar-now-line" style={{ top: (now.getHours() + now.getMinutes() / 60) * slotH }}><span /></div>}
       {blocks.map(b => (
         <div key={b.event.id} className="pointer-events-auto absolute px-0.5"
-          style={{ top: b.from * slotH / 60, left: `${b.left}%`, width: `${b.width}%`, height: Math.max((b.to - b.from) * slotH / 60 - 1, 18), zIndex: selectedEventId === b.event.id ? 10 : (highlightedChainId === b.event.chainId && b.event.id !== selectedEventId ? 5 : 1) }}>
-          <EventBlockItem event={b.event} isHighlighted={highlightedChainId === b.event.chainId && b.event.id !== selectedEventId} continuesBefore={b.continuesBefore} continuesAfter={b.continuesAfter} />
+          style={{ top: b.from * slotH / 60, left: `${b.left}%`, width: `${b.width}%`, height: Math.max((b.to - b.from) * slotH / 60 - 1, 15), zIndex: selectedEventId === b.event.id ? 10 : (highlightedChainId === b.event.chainId && b.event.id !== selectedEventId ? 5 : 1) }}>
+          <EventBlockItem date={date} event={b.event} short={b.to - b.from < 45} tiny={b.to - b.from < 25} narrow={b.width < 60} isHighlighted={highlightedChainId === b.event.chainId && b.event.id !== selectedEventId} continuesBefore={b.continuesBefore} continuesAfter={b.continuesAfter} />
         </div>
       ))}
       {overflow.map(run => <button key={run.from} type="button" aria-label={`查看该时段的 ${run.ids.length} 项日程，其中 ${run.hidden} 项已折叠`}
@@ -110,10 +118,11 @@ export default function DayColumn({ date, events, slotHeight: slotH, now }: DayC
       {blankMenu && createPortal(
         <div ref={blankMenuRef} className="fixed bg-white/95 dark:bg-slate-800/95 backdrop-blur-md rounded-xl shadow-overlay z-[85] border border-slate-200/60 dark:border-slate-700/60 min-w-44"
           style={{ left: useLayoutStore.getState().isMobile ? 16 : Math.min(blankMenu.x, window.innerWidth - 180), right: useLayoutStore.getState().isMobile ? 16 : undefined, top: useLayoutStore.getState().isMobile ? Math.min(blankMenu.y, window.innerHeight - 180) : Math.min(blankMenu.y, window.innerHeight - 120) }}>
-          <button onClick={() => { handleDoubleClickSlot(blankMenu.hour); setBlankMenu(null) }} className="flex items-center gap-2 w-full px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 text-xs rounded-t-lg"><Plus className="w-3.5 h-3.5 text-blue-500" /> 在此新建事件</button>
+          <p className="px-3 pt-2 text-xs font-semibold text-slate-500">{date.getMonth() + 1}月{date.getDate()}日 · {String(blankMenu.hour).padStart(2, '0')}:00</p>
+          <button onClick={() => { createAt(blankMenu.hour); setBlankMenu(null) }} className="flex items-center gap-2 w-full px-3 py-2 min-h-11 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 text-xs rounded-t-lg"><Plus className="w-3.5 h-3.5 text-blue-500" /> 在此新建事件</button>
           {clipboardEvent && (
             <button onClick={() => { const start = new Date(date); start.setHours(blankMenu.hour, 0, 0, 0); const e = useEventStore.getState().pasteEvent(start); if (e) { const gid = useEventGroupStore.getState().ensureActiveGroup(); useEventGroupStore.getState().addEventToGroup(gid, e.id) }; setBlankMenu(null) }}
-              className="flex items-center gap-2 w-full px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 text-xs rounded-b-lg"><ClipboardPaste className="w-3.5 h-3.5 text-purple-500" /> 粘贴事件到此</button>
+              className="flex items-center gap-2 w-full px-3 py-2 min-h-11 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 text-xs rounded-b-lg"><ClipboardPaste className="w-3.5 h-3.5 text-purple-500" /> 粘贴事件到此</button>
           )}
         </div>, document.body
       )}

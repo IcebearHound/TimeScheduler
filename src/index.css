@@ -556,10 +556,10 @@ html[data-layout="mobile"] .sidebar-root svg { min-width: 16px; min-height: 16px
 .dark .assignment-form-actions { background: rgb(15 23 42 / .97); }
 .assignment-form-actions > button { flex: 1; min-height: 44px; }
 .todo-exam-card { border: 2px solid #fda4af; background: #fff1f2; }
-[data-event-details] button, [data-event-popover] button, [data-event-popover] select, [data-event-popover] input { min-height: 44px; }
+[data-event-details] button { min-height: 38px; }
+body:has(.availability, .event-composer) .toast-region { visibility: hidden; }
 @media (max-width: 767px) {
-  [data-event-popover] { left: 12px !important; right: 12px !important; top: auto !important; bottom: max(12px, env(safe-area-inset-bottom)) !important; width: auto !important; max-height: 80dvh; overscroll-behavior: contain; }
-  [data-event-details] input, [data-event-details] select, [data-event-popover] input, [data-event-popover] select { font-size: 16px; }
+  [data-event-details] input, [data-event-details] select, [data-event-details] textarea { font-size: 16px; }
 }
 .dark .todo-exam-card { border-color: #9f1239; background: #4c0519; }
 @media (max-width: 767px) {

@@ -29,14 +29,17 @@ export default function TimelineView({ multiDay }: { multiDay: boolean }) {
   }, [])
 
   useLayoutEffect(() => {
-    if (scrollRef.current && !isJumping()) scrollRef.current.scrollTop = 6 * slotHeight
-  }, [currentDate, multiDay, slotHeight])
+    if (scrollRef.current && !isJumping()) {
+      scrollRef.current.scrollTop = (isMobile ? 6 : 7) * slotHeight - 12
+      scrollRef.current.scrollLeft = 0
+    }
+  }, [currentDate, multiDay, slotHeight, isMobile])
 
   const grid = {
     gridTemplateColumns: `var(--calendar-time-width) repeat(${dayCount}, minmax(0, 1fr))`,
     minWidth: isMobile
-      ? (dayCount > 3 ? dayCount * 150 + 52 : undefined)
-      : (dayCount > 1 ? dayCount * 94 + 54 : undefined),
+      ? (dayCount > 3 ? dayCount * 122 + 52 : undefined)
+      : (dayCount > 1 ? dayCount * 90 + 68 : undefined),
   }
   return <div ref={scrollRef} data-calendar-scroll role="region" aria-label="日程时间表" tabIndex={0} className="timeline-scroll h-full overflow-auto">
     {multiDay && <div data-calendar-header className="timeline-grid timeline-heading" style={grid}>
@@ -44,10 +47,9 @@ export default function TimelineView({ multiDay }: { multiDay: boolean }) {
       {schedule.map(({day, events: items}) => {
         const isToday = day.toDateString() === today
         return <button key={+day} className="timeline-day-heading" aria-current={isToday ? 'date' : undefined}
-          aria-label={`查看${day.getMonth() + 1}月${day.getDate()}日，${items.length} 项日程`}
+          title={`${items.length} 项日程`} aria-label={`查看${day.getMonth() + 1}月${day.getDate()}日，${items.length} 项日程`}
           onClick={() => { const ui = useUIStore.getState(); ui.setCurrentDate(day); ui.setViewMode('day') }}>
           <span>{weekdays[day.getDay()]}</span><strong>{day.getDate()}</strong>
-          {items.length > 0 && <small>{items.length} 项</small>}
         </button>
       })}
     </div>}
