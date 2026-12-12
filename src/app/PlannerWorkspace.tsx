@@ -30,7 +30,7 @@ function WorkspaceSidebars({ children }: { children: ReactNode }) {
   const closeRight = useUIStore(s => s.setIsRightPanelOpen)
   const expand = useUIStore(s => s.setRightPanelExpanded)
   const left = useSidebarWidth('left', 260)
-  const right = useSidebarWidth('right', 344)
+  const right = useSidebarWidth('right', 360)
   const showLeft = leftOpen || dock === 'left'
   const showRight = rightOpen || dock === 'right'
   const fullScreen = expanded && rightOpen && dock !== 'right'
@@ -70,11 +70,10 @@ export default function PlannerWorkspace() {
     <div className="app-main flex flex-1 overflow-hidden">
       <WorkspaceSidebars>
         <main id="calendar-main" tabIndex={-1} aria-label="日历工作台" className="calendar-container min-w-0 flex-1 flex flex-col outline-none">
-          <h1 className="sr-only">日程工作台</h1>
-          {!mobile && <div className="calendar-workspace-header"><CalendarToolbar /></div>}
-          <CalendarEmptyState />
-          <TimeTable />
           <WorkspaceOverview />
+          <CalendarEmptyState />
+          {!mobile && <CalendarToolbar />}
+          <TimeTable />
         </main>
       </WorkspaceSidebars>
     </div>

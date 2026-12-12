@@ -91,8 +91,7 @@ try {
     assert.equal(await todo.evaluate(el => el.scrollWidth <= el.clientWidth), true)
     await todo.locator('[data-todo-event]').first().getByRole('button', { name: /^定位：/ }).click()
     if (width > 500) {
-      await page.getByRole('button', { name: '工具', exact: true }).click()
-      await page.getByRole('button', { name: '独立待办窗口', exact: true }).click()
+      await page.locator('.app-header').getByRole('button', { name: '独立待办窗口', exact: true }).click()
       const modal = page.locator('.animate-modal-panel [data-todo-view]')
       await modal.getByRole('heading', { name: '待办清单' }).waitFor()
       await page.getByRole('button', { name: '关闭待办', exact: true }).click()

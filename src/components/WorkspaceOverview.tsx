@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowUpRight, Check, ChevronRight, Cloud, HardDrive, WifiOff } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, CalendarDays, Check, ChevronRight, Cloud, HardDrive, WifiOff } from 'lucide-react'
 import useEventStore from '../stores/eventStore'
 import useUIStore from '../stores/uiStore'
 import usePersistenceStore from '../stores/persistenceStore'
@@ -46,17 +46,22 @@ export default function WorkspaceOverview() {
     return { today, upcoming }
   }, [events, now])
   return <section className="workspace-overview" aria-label="日程概览">
-    <button className="overview-today" title="查看今天的日程" onClick={() => {
-      const ui = useUIStore.getState()
-      ui.setCurrentDate(new Date())
-      ui.setViewMode('day')
-    }}>今日 <strong>{summary.today}</strong> 项</button>
-    {summary.upcoming && <button className="overview-next" onClick={() => navigateToEvent(summary.upcoming!.id)}>
-      <span>{summary.upcoming.startTime <= now ? '进行中' : '下一项'}</span>
-      <time dateTime={summary.upcoming.startTime.toISOString()}>{summary.upcoming.startTime.toDateString() === now.toDateString() ? summary.upcoming.startTime.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : summary.upcoming.startTime.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
-      <span className="truncate">{summary.upcoming.name}</span><ArrowUpRight size={13} className="shrink-0" aria-hidden="true" />
-    </button>}
-    {!summary.upcoming && <span className="overview-tip">拖选时间段新建日程，双击日程快速编辑</span>}
+    <div className="overview-main">
+      <div className="workspace-eyebrow"><CalendarDays size={14} aria-hidden="true" />我的日程<span>/</span>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</div>
+      <div className="overview-heading">
+        <h1>日程工作台</h1>
+        <button className="overview-today" title="查看今天的日程" onClick={() => {
+          const ui = useUIStore.getState()
+          ui.setCurrentDate(new Date())
+          ui.setViewMode('day')
+        }}>今天 <strong>{summary.today}</strong> 个日程</button>
+      </div>
+      {summary.upcoming && <button className="overview-next" onClick={() => navigateToEvent(summary.upcoming!.id)}>
+        <span>{summary.upcoming.startTime <= now ? '进行中' : '接下来'}</span>
+        <time dateTime={summary.upcoming.startTime.toISOString()}>{summary.upcoming.startTime.toDateString() === now.toDateString() ? summary.upcoming.startTime.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : summary.upcoming.startTime.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
+        <span className="truncate">{summary.upcoming.name}</span><ArrowUpRight size={14} className="shrink-0" aria-hidden="true" />
+      </button>}
+    </div>
     <SaveStatus />
   </section>
 }

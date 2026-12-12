@@ -1,7 +1,7 @@
 import useDismissiblePanel from '../utils/useDismissiblePanel'
 import React, { useState, useMemo, useRef, useEffect } from 'react'
 import {
-  Pin, Star, Clock, GripVertical, ChevronDown, ChevronRight,
+  CalendarDays, Pin, Star, Clock, GripVertical, ChevronDown, ChevronRight,
   RefreshCw, Settings, Layers, Link2, ListTodo, Check, ArrowUpRight, MoreHorizontal
 } from 'lucide-react'
 import useUIStore from '../stores/uiStore'
@@ -12,6 +12,7 @@ import EventContextMenu from './EventContextMenu'
 import { navigateToEvent } from '../utils/navigation'
 import { completionProperties, courseTaskCompleted, courseTaskKind, courseTaskStatus, courseTaskTime, sortedCourseTasks } from '../utils/courseTasks'
 import CourseTaskIcon from './CourseTaskIcon'
+import { SidebarCalendar } from './DateNavigator'
 import { buildCourseTaskSchedule } from '../utils/courseTaskSchedule'
 
 export default function TodoView({ embedded = false, onNavigate }: { embedded?: boolean; onNavigate?: () => void }) {
@@ -31,6 +32,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
   const eventStore = useEventStore.getState()
   const popoverCloseToken = useUIStore((s) => s.popoverCloseToken)
 
+  const [showCalendar, setShowCalendar] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const settingsWrapperRef = useRef<HTMLDivElement>(null)
   useDismissiblePanel(settingsWrapperRef, showSettings, () => setShowSettings(false))
@@ -276,8 +278,12 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
           }
           setDragId(null); dragIdRef.current = null; setDragPosition(null)
         }}>
-        <div className="min-w-0"><h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">待办清单</h2></div>
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-base font-semibold"><ListTodo size={18} aria-hidden="true" />待办清单</h2>
+          <p>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</p>
+        </div>
         <div className="flex items-center gap-1">
+          {embedded && <button type="button" className="todo-icon-button" aria-expanded={showCalendar} aria-label="迷你月历" title={showCalendar ? '收起月历' : '展开月历'} onClick={() => setShowCalendar(!showCalendar)}><CalendarDays size={17} /></button>}
           {allTodoEvents.length > 1 && <button onClick={handleReorder} className="todo-icon-button" aria-label="一键重排" title="按时间重排各分区">
             <RefreshCw size={16} />
           </button>}
@@ -332,19 +338,23 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
         </div>
       </div>
 
-      {hasItems && <div className="shrink-0 space-y-3 px-4 pt-1 pb-2">
+      {embedded && showCalendar && <SidebarCalendar />}
+      <div className="todo-summary shrink-0 space-y-3 px-3 py-3">
         <div className="todo-progress">
           {statistics.map(item => <div key={item.key} data-todo-stats={item.key} title={item.scope + ' · 已完成 ' + item.completed + ' / ' + item.events.length}>
-            <div><span>{item.key === 'events' ? '近期日程' : '课程任务 · 7 天'}</span><b>{item.completed} / {item.events.length}</b></div>
+            <h3>{item.name}</h3>
+            <span>{item.scope}</span>
+            <div className="todo-total"><b>{item.events.length - item.completed}</b> 待完成</div>
+            <span>已完成 {item.completed} / 共 {item.events.length} 项</span>
             <div role="progressbar" aria-label={`${item.name}完成进度`} aria-valuemin={0} aria-valuemax={item.events.length || 1} aria-valuenow={item.completed}>
               <div style={{ width: `${item.events.length ? item.completed / item.events.length * 100 : 0}%` }} />
             </div>
           </div>)}
         </div>
-        <div role="group" aria-label="筛选待办状态" className="view-switch todo-filters">
+        {hasItems && <div role="group" aria-label="筛选待办状态" className="view-switch todo-filters">
           {([{ id: 'all', name: '全部' }, { id: 'pending', name: '待完成' }, { id: 'completed', name: '已完成' }] as const).map(item => <button key={item.id} aria-pressed={filter === item.id} onClick={() => { setFilter(item.id); setShowAll(false) }} >{item.name}</button>)}
-        </div>
-      </div>}
+        </div>}
+      </div>
       <div className={`${embedded ? '' : 'min-h-0 flex-1 overflow-y-auto'} space-y-1 px-3 pb-4`}>
         {!hasItems && <div className="todo-empty">
           <span aria-hidden="true"><ListTodo size={25} strokeWidth={1.6} /></span>

@@ -1,4 +1,4 @@
-import { Plus, Upload, X } from 'lucide-react'
+import { CalendarPlus, Plus, Upload, X } from 'lucide-react'
 import { useState } from 'react'
 import useUIStore from '../stores/uiStore'
 import useEventStore from '../stores/eventStore'
@@ -10,7 +10,11 @@ export default function CalendarEmptyState() {
   const [dismissed, setDismissed] = useState(false)
   if (count || dismissed) return null
   return <section className="calendar-empty" aria-label="开始规划">
-    <h2>安排第一项日程</h2>
+    <span className="empty-icon"><CalendarPlus size={24} aria-hidden="true" /></span>
+    <div className="empty-copy">
+      <h2>安排第一项日程</h2>
+      <p>记下一件事，或一次导入整学期的课表。</p>
+    </div>
     <div className="empty-actions">
       <button className="empty-primary" onClick={openNewEvent}><Plus size={16} aria-hidden="true" />创建日程</button>
       <button className="empty-secondary" onClick={() => useUIStore.getState().setIsImportDialogOpen(true)}><Upload size={16} aria-hidden="true" />导入课表</button>

@@ -5,7 +5,7 @@ import useCalendarEvents from './TimeTable/useCalendarEvents'
 import useNow from '../utils/useNow'
 import useUIStore from '../stores/uiStore'
 import AccountMenu from './AccountMenu'
-import { CalendarFilter, CalendarRangeOptions, DateJump, FindTime, useCalendarNavigation, ViewSwitch } from './CalendarToolbar'
+import { CalendarFilter, CalendarRangeOptions, DateJump, FindTime, StandardWeek, useCalendarNavigation, ViewSwitch } from './CalendarToolbar'
 
 function DayStrip() {
   const date = useUIStore(s => s.currentDate)
@@ -38,6 +38,6 @@ export default function MobileHeader() {
       <FindTime />
       <CalendarFilter />
     </div>
-    {nav.view === 'day' ? <DayStrip /> : <CalendarRangeOptions />}
+    {nav.view === 'day' ? <DayStrip /> : <div className="mobile-range"><CalendarRangeOptions mobile /><StandardWeek /></div>}
   </header>
 }

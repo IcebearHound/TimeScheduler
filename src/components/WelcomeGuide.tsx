@@ -42,7 +42,7 @@ const CARDS: CardData[] = [
   {
     icon: <Calendar className="w-5 h-5" />,
     title: '日历视图',
-    content: '切换日、多日、月或列表视图。在同一排工具中翻页、回到今天、选择日期或筛选事件类型。',
+    content: '在顶部切换日、多日、月或列表视图，点漏斗筛选事件类型。点日历上方的日期可跳转，点「今天」回到当天。',
     detail: '日与多日视图显示 24 小时时间轴；多日可显示 1、3、5 或 7 天，点「标准周」从周一开始。月历或多日视图点日期进入当天；列表按天排列，点日程即可编辑。',
     animation: (
       <div className="flex flex-col items-center gap-2 w-full">
@@ -80,7 +80,7 @@ const CARDS: CardData[] = [
     icon: <Upload className="w-5 h-5" />,
     title: '课程导入',
     content: '三步向导从山东大学教务系统导入课程表.xls文件，自动解析课表生成事件链和全部课程事件。支持20周排课，多节连排自动合并。',
-    detail: '从山东大学教务系统下载 .xls 课表，在「工具 → 导入课表」设置学期开始日期并选择文件。支持 20 周排课，多节连排会自动合并。',
+    detail: '从山东大学教务系统下载 .xls 课表，点顶部「导入」（手机上点「工具 → 导入课表」），设置学期开始日期并选择文件。支持 20 周排课，多节连排会自动合并。',
     animation: (
       <div className="flex flex-col items-center gap-2 w-full">
         <div className="animate-file-drop text-2xl">📄</div>

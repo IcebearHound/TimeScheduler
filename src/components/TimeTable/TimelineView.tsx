@@ -49,7 +49,7 @@ export default function TimelineView({ multiDay }: { multiDay: boolean }) {
         return <button key={+day} className="timeline-day-heading" aria-current={isToday ? 'date' : undefined}
           title={`${items.length} 项日程`} aria-label={`查看${day.getMonth() + 1}月${day.getDate()}日，${items.length} 项日程`}
           onClick={() => { const ui = useUIStore.getState(); ui.setCurrentDate(day); ui.setViewMode('day') }}>
-          <span>{weekdays[day.getDay()]}</span><strong>{day.getDate()}</strong>
+          <strong>{weekdays[day.getDay()]}</strong><span>{day.getMonth() + 1}/{day.getDate()}</span>
         </button>
       })}
     </div>}

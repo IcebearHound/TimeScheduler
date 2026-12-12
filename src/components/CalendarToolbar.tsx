@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import AvailabilityDialog from './AvailabilityDialog'
-import { ChevronDown, ChevronLeft, ChevronRight, Clock, SlidersHorizontal } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns, Filter } from 'lucide-react'
 import DateNavigator from './DateNavigator'
 import useUIStore from '../stores/uiStore'
 import type { ViewMode } from '../types/calendar'
@@ -34,7 +34,8 @@ export function useCalendarNavigation() {
   const end = addDays(date, count - 1)
   const year = new Date().getFullYear()
   const dayLabel = (d: Date) => (d.getFullYear() === year ? '' : d.getFullYear() + '年') + monthDay.format(d)
-  const range = count === 1 ? dayLabel(date) : `${dayLabel(date)} – ${dayLabel(end)}`
+  const rangeEnd = date.getFullYear() === end.getFullYear() ? monthDay.format(end) : dayLabel(end)
+  const range = count === 1 ? dayLabel(date) : `${dayLabel(date)} – ${rangeEnd}`
   const title = view === 'month' ? fullMonth.format(date) : view === 'day' ? `${dayLabel(date)} · ${weekday.format(date)}` : range
   return { view, title, move: (direction: -1 | 1) => showDate(pageDate(date, view, count, direction)), today: () => showDate(new Date()) }
 }
@@ -71,7 +72,7 @@ export function CalendarFilter() {
   const hidden = useUIStore(s => s.filterTypeIds.size + s.hiddenGroupIds.size)
   return <div ref={popup.root} className="relative">
     <button aria-label="筛选日历" title="筛选日历" className="calendar-control" {...popup.triggerProps}>
-      <SlidersHorizontal size={17} aria-hidden="true" />
+      <Filter size={17} aria-hidden="true" />
       {!!hidden && <span className="filter-indicator" aria-hidden="true" />}
     </button>
     {popup.open && <div className="toolbar-popover calendar-filter-popup p-2">
@@ -81,35 +82,45 @@ export function CalendarFilter() {
   </div>
 }
 
-export function CalendarRangeOptions() {
+export function CalendarRangeOptions({ mobile = false }: { mobile?: boolean }) {
   const view = useUIStore(s => s.viewMode)
   const count = useUIStore(s => s.calendarDayCount)
   const setCount = useUIStore(s => s.setCalendarDayCount)
-  if (view === 'day') return null
+  if (view === 'day' || view === 'month') return null
   return <div className="calendar-range-options">
-    {view !== 'month' && <select aria-label="显示天数" className="calendar-control" value={count} onChange={e => setCount(Number(e.target.value))}>
-      {DAY_COUNTS.map(n => <option key={n} value={n}>{n} 天</option>)}
-    </select>}
-    <button className="calendar-control" onClick={() => {
-      const ui = useUIStore.getState()
-      ui.setCalendarDayCount(7)
-      showDate(getStartOfWeek(ui.currentDate))
-      ui.setViewMode(view === 'agenda' ? 'agenda' : 'week')
-    }}>标准周</button>
+    {!mobile && <div role="group" aria-label="显示天数" className="day-count-switch">
+      <Columns size={15} aria-hidden="true" />
+      {DAY_COUNTS.map(n => <button key={n} aria-pressed={n === count} onClick={() => setCount(n)}>{n}天</button>)}
+    </div>}
+    <select aria-label="显示天数" className="calendar-control" value={count} onChange={e => setCount(Number(e.target.value))}>
+      {DAY_COUNTS.map(n => <option key={n} value={n}>显示 {n} 天</option>)}
+    </select>
   </div>
+}
+
+export function StandardWeek() {
+  const view = useUIStore(s => s.viewMode)
+  return <button className="calendar-control standard-week" onClick={() => {
+    const ui = useUIStore.getState()
+    ui.setCalendarDayCount(7)
+    showDate(getStartOfWeek(ui.currentDate))
+    ui.setViewMode(view === 'agenda' ? 'agenda' : 'week')
+  }}><CalendarDays size={15} aria-hidden="true" /><span>标准周</span></button>
 }
 
 export default function CalendarToolbar() {
   const nav = useCalendarNavigation()
   return <div className="calendar-toolbar">
     <div className="calendar-period">
+      <button aria-label={`上一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(-1)}><ChevronLeft size={19} /></button>
       <DateJump title={nav.title} />
-      <div className="period-controls">
-        <button aria-label={`上一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(-1)}><ChevronLeft size={17} /></button>
-        <button className="calendar-control" onClick={nav.today}>今天</button>
-        <button aria-label={`下一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(1)}><ChevronRight size={17} /></button>
-      </div>
+      <button aria-label={`下一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(1)}><ChevronRight size={19} /></button>
     </div>
-    <div className="calendar-tools"><ViewSwitch /><CalendarRangeOptions /><CalendarFilter /><FindTime /></div>
+    <CalendarRangeOptions />
+    <div className="calendar-tools">
+      <button className="calendar-control jump-today" onClick={nav.today}>今天</button>
+      {nav.view !== 'day' && <StandardWeek />}
+      <FindTime />
+    </div>
   </div>
 }

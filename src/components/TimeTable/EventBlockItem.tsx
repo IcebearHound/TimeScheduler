@@ -10,6 +10,7 @@ import useEventGroupStore from '../../stores/eventGroupStore'
 import EventContextMenu from '../EventContextMenu'
 import useLayoutStore from '../../stores/layoutStore'
 import useGridDrag from './useGridDrag'
+import { readableEventText } from '../../utils/colorContrast'
 
 interface EventBlockItemProps {
   event: Event; onEdit?: (event: Event) => void
@@ -55,7 +56,8 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
   const selected = selectedEventId === event.id || selectedEventIds.has(event.id)
   const appearance = {
     '--event-accent': baseColor,
-    '--event-rail': event.isHighlight ? '#d69a22' : baseColor,
+    '--event-ink': readableEventText(baseColor),
+    '--event-rail': event.isHighlight ? '#fbbf24' : '#ffffff38',
   } as React.CSSProperties
   const stateClass = selected ? 'is-selected' : isHighlighted ? 'is-related' : ''
   const caption = `${event.name} · ${timeDisplay}`
