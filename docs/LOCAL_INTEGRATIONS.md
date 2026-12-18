@@ -90,13 +90,18 @@ TODO 按“置顶 → 重点事项 → 近期安排 → 课程任务”排列。
 
 | 协议 | 基础地址示例 | 追加的请求路径 |
 |---|---|---|
-| OpenAI 兼容 | `https://api.openai.com/v1` | `/chat/completions` |
+| OpenAI 的 GPT-6.2 Sol、GPT-6.1 Terra | `https://api.openai.com/v1` | `/responses` |
+| 其他 OpenAI 模型及自定义兼容服务 | `https://api.openai.com/v1` | `/chat/completions` |
 | Anthropic | `https://api.anthropic.com/v1` | `/messages` |
 | Gemini | `https://generativelanguage.googleapis.com/v1beta` | `/models/{model}:generateContent` |
 
 内置服务商自动填写地址和模型，高级设置允许更换模型；其他服务可选择“自定义兼容 API”。本地模型可用 `http://127.0.0.1:.../v1`，无鉴权的本地兼容服务可填任意占位密钥。远程接口要求 HTTPS。支持保存多组 API 配置，在对话输入区下方切换，不覆盖其他配置。
 
-点击 **生成操作预览** 才会发送当前完整存档和指令至所选 AI 服务。返回的 JSON 先经过参数、时间区间和引用完整性校验，再展示每一项变更。点击确认后写入存档，可整体撤销。如果生成预览后存档发生了修改，则拒绝应用旧预览，要求重新生成。
+在 **日程 Agent → 选择模型与 API** 中选择 OpenAI，切换 **GPT-6.2 Sol** 或 **GPT-6.1 Terra**。推理强度默认选「中」，复杂排期可选「高」，可能增加耗时和费用。对话会记住所选模型和强度。在「管理 API 配置」中可更改默认值。手动输入时使用 `gpt-6.2-sol` 或 `gpt-6.1-terra`，无需在名称后面加档位。
+
+官方接口使用 `reasoning.effort`。自定义 OpenAI 兼容地址继续使用 `/chat/completions`，需支持相应模型和 `reasoning_effort`。部署了网站转发的站点需同步更新 Worker，旧版转发不支持该参数。
+
+点击 **发送** 后，Agent 会将当前存档和指令提交给所选 AI 服务。返回的 JSON 先经过参数、时间区间和引用完整性校验，再展示每一项变更。点击确认后写入存档，可整体撤销。如果生成预览后存档发生了修改，则拒绝应用旧预览，要求重新生成。
 
 ## 外部 AI 的 MCP
 

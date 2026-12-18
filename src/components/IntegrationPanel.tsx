@@ -1,4 +1,5 @@
-import { aiModelSuggestions } from '../integrations/aiPresets'
+import { modelLabel, selectModel, type ModelSelection } from '../integrations/aiPresets'
+import AgentModelPicker from './AgentModelPicker'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import useAgentHistory, { AgentMessage } from '../stores/agentHistoryStore'
@@ -10,7 +11,7 @@ import useDismissiblePanel from '../utils/useDismissiblePanel'
 import { applyActions, captureArchive } from '../integrations/archive'
 import { AgentReply } from '../integrations/ai'
 import { Snapshot } from '../integrations/contracts'
-import { AIProfiles, loadAIProfiles, requestBrowserAgent, saveAIProfiles } from '../integrations/browserAI'
+import { AIProfile, AIProfiles, loadAIProfiles, requestBrowserAgent, saveAIProfiles } from '../integrations/browserAI'
 import useUIStore from '../stores/uiStore'
 import useLayoutStore from '../stores/layoutStore'
 import { navigateToEvent } from '../utils/navigation'
@@ -21,7 +22,13 @@ import { AgentWebPage } from '../integrations/agentArtifacts'
 import { requestedWebLinks, readAgentWebPage, publicWebUrl } from '../utils/agentWeb'
 import { downloadAgentFile } from '../utils/agentDownloads'
 
-const useConversation = create<{ models: Record<string, { defaultModel: string; chosenModel: string }>; attachments: AgentAttachment[]; webPages: AgentWebPage[]; proposal: (AgentReply & { revision: string; snapshot: Snapshot }) | null }>(() => ({ models: {}, attachments: [], webPages: [], proposal: null }))
+const useConversation = create<{ models: Record<string, { defaults: ModelSelection; selection: ModelSelection }>; attachments: AgentAttachment[]; webPages: AgentWebPage[]; proposal: (AgentReply & { revision: string; snapshot: Snapshot }) | null }>(() => ({ models: {}, attachments: [], webPages: [], proposal: null }))
+function chosenModel(profile: AIProfile): ModelSelection {
+  const saved = useConversation.getState().models[profile.id]
+  if (saved && saved.defaults.model === profile.model && saved.defaults.reasoningEffort === profile.reasoningEffort) return saved.selection
+  return selectModel(profile.provider, profile.model, profile.reasoningEffort)
+}
+
 export default function IntegrationPanel() {
   const { proposal, attachments, webPages } = useConversation()
   const history = useAgentHistory()
@@ -37,7 +44,7 @@ export default function IntegrationPanel() {
     useConversation.setState({ attachments: [], webPages: [], proposal: null }); setError(''); setHistoryOpen(false); setComposerMenu(null)
   }
   const [configs, setConfigs] = useState<AIProfiles>({ profiles: [], activeId: '' })
-  const [model, setModel] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState('')
+  const [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   const [requestStage, setRequestStage] = useState('正在处理…')
   const fileInput = useRef<HTMLInputElement>(null)
@@ -57,9 +64,7 @@ export default function IntegrationPanel() {
   }, [conversationVisible])
   useDismissiblePanel(extras, conversationVisible && !!composerMenu, () => setComposerMenu(null))
   useDismissiblePanel(settingsView, configOpen && !historyOpen, closeConfiguration)
-  const configIdentity = useRef('')
   const controller = useRef<AbortController | null>(null), alive = useRef(true), bottom = useRef<HTMLDivElement>(null)
-  const chosenModel = (id: string, defaultModel: string) => { const saved = useConversation.getState().models[id]; return saved?.defaultModel === defaultModel ? saved.chosenModel : defaultModel }
   const configure = () => { setConfigOpen(true); setHistoryOpen(false); setComposerMenu(null) }
   useEffect(() => {
     alive.current = true
@@ -68,11 +73,12 @@ export default function IntegrationPanel() {
       if (!alive.current || canceled) return
       const current = useAgentHistory.getState().threads.find(t => t.id === active.id)!
       const selected = value.profiles.find(p => p.id === (restore ? current.profileId || value.activeId : value.activeId)) || value.profiles[0]
-      const identity = `${selected?.id}:${selected?.model}`
       setConfigs({ ...value, activeId: selected?.id || '' })
-      const nextModel = selected ? restore && current.profileId === selected.id && current.model ? current.model : chosenModel(selected.id, selected.model) : ''
-      configIdentity.current = identity; setModel(nextModel)
-      history.updateThread(active.id, { profileId: selected?.id, model: nextModel })
+      const selection = !selected ? { model: '', reasoningEffort: undefined }
+        : restore && current.profileId === selected.id && current.model
+          ? selectModel(selected.provider, current.model, current.reasoningEffort ?? selected.reasoningEffort)
+          : chosenModel(selected)
+      history.updateThread(active.id, { profileId: selected?.id, ...selection })
       if (!value.profiles.length) configure()
     }).catch(e => { if (alive.current && !canceled) setError(e.message) }).finally(() => { if (alive.current && !canceled) setLoading(false) }) }
     const reload = () => load(false)
@@ -82,7 +88,22 @@ export default function IntegrationPanel() {
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [messages, proposal, busy])
   const jump = (id: string) => { navigateToEvent(id); useUIStore.getState().setRightPanelExpanded(false); if (useLayoutStore.getState().isMobile) { useUIStore.getState().setIsRightPanelOpen(false); useUIStore.getState().setIsAgentOpen(false) } }
   const activeProfile = configs.profiles.find(p => p.id === configs.activeId) || configs.profiles[0]
-  const modelOptions = [...new Set([...(aiModelSuggestions[activeProfile?.preset || ''] || []), ...configs.profiles.filter(p => p.baseUrl === activeProfile?.baseUrl).map(p => p.model)])]
+  const { model, reasoningEffort } = selectModel(activeProfile?.provider, active.model ?? '', active.reasoningEffort)
+  const displayModel = modelLabel(activeProfile?.provider, { model, reasoningEffort }) || '选择模型'
+  const switchProfile = (activeId: string) => {
+    const selected = configs.profiles.find(p => p.id === activeId)
+    if (!selected) return
+    const next = { ...configs, activeId }
+    setConfigs(next)
+    history.updateThread(active.id, { profileId: activeId, ...chosenModel(selected) })
+    void saveAIProfiles(next).catch(e => setError(e.message))
+  }
+  const changeModel = (selection: ModelSelection) => {
+    if (!activeProfile) return
+    history.updateThread(active.id, selection)
+    const defaults = { model: activeProfile.model, reasoningEffort: activeProfile.reasoningEffort }
+    useConversation.setState(state => ({ models: { ...state.models, [activeProfile.id]: { defaults, selection } } }))
+  }
   const append = (message: AgentMessage) => history.append(active.id, message)
   const upload = async (files: File[]) => {
     if (!files.length || busy || reading) return
@@ -107,7 +128,7 @@ export default function IntegrationPanel() {
     if (links.length > 3) { setError('每次最多读取 3 个网页链接，请分批发送'); return }
     setInstruction(''); setBusy(true); setError(''); useConversation.setState({ proposal: null }); append({ role: 'user', text, files: attachments.map(a => a.name) })
     const request = new AbortController(); controller.current = request
-    const timer = setTimeout(() => request.abort(), 90000)
+    const timer = setTimeout(() => request.abort(), reasoningEffort ? 180000 : 90000)
     try {
       let pages = webPages
       if (links.length) {
@@ -118,7 +139,7 @@ export default function IntegrationPanel() {
       }
       setRequestStage('Agent 正在处理…')
       const snapshot = captureArchive()
-      const result = await requestBrowserAgent({ ...profile, model }, JSON.stringify({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, localTime: new Date().toString(), conversation: history, instruction: text }), snapshot, request.signal, attachments, pages)
+      const result = await requestBrowserAgent({ ...profile, model: model.trim(), reasoningEffort }, JSON.stringify({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, localTime: new Date().toString(), conversation: history, instruction: text }), snapshot, request.signal, attachments, pages)
       if (!alive.current || request.signal.aborted) return
       const reply = extractAgentChoices(result.message + (result.question ? '\n\n' + result.question : ''), result.choices)
       append({ role: 'assistant', text: reply.text, choices: reply.choices, ids: result.eventIds, generatedFiles: result.files })
@@ -173,15 +194,22 @@ export default function IntegrationPanel() {
       <div aria-label="Agent 模型与 API" className="agent-prompt-toolbar">
         <button type="button" disabled={busy || reading} className="agent-icon-button agent-add-button" aria-label="添加附件或导入" aria-expanded={composerMenu === 'attachments'} title="添加附件或导入" onClick={() => { setComposerMenu(composerMenu === 'attachments' ? null : 'attachments'); setConfigOpen(false) }}><Plus size={22} /></button>
         <div className="min-w-0 flex-1" />
-        <button type="button" className="agent-model-chip" aria-label="选择模型与 API" aria-expanded={composerMenu === 'model'} disabled={busy || reading || loading} title={`${activeProfile?.name || '尚未配置 API'} · ${model || '选择模型'}`} onClick={() => { setComposerMenu(composerMenu === 'model' ? null : 'model'); setConfigOpen(false) }}><span className="truncate">{loading ? '加载中…' : model || '选择模型'}</span><ChevronDown size={13} className="shrink-0 text-slate-400" /></button>
+        <button type="button" className="agent-model-chip" aria-label="选择模型与 API" aria-expanded={composerMenu === 'model'} disabled={busy || reading || loading} title={`${activeProfile?.name || '尚未配置 API'} · ${displayModel}`} onClick={() => { setComposerMenu(composerMenu === 'model' ? null : 'model'); setConfigOpen(false) }}><span className="truncate">{loading ? '加载中…' : displayModel}</span><ChevronDown size={13} className="shrink-0 text-slate-400" /></button>
         {busy ? <button key="stop" type="button" className="agent-send-button" aria-label="取消请求" title="停止生成" onClick={e => { e.preventDefault(); controller.current?.abort() }}><Square size={15} fill="currentColor" /></button> : <button key="send" type="submit" aria-label="发送" title="发送" disabled={reading || loading || (!instruction.trim() && !attachments.length) || !model.trim()} className="agent-send-button"><ArrowUp size={21} /></button>}
       </div>
     </form>
     <div ref={extras} className="relative z-50">
     {composerMenu === 'attachments' && <div aria-label="添加到对话" className="agent-composer-options"><button type="button" disabled={busy || reading} className="task-menu-item" onClick={() => { fileInput.current?.click(); setComposerMenu(null) }}><Paperclip size={15} />上传文件</button><button type="button" disabled={busy} className="task-menu-item" onClick={() => { setComposerMenu(null); useUIStore.getState().setIsImportDialogOpen(true) }}><FileText size={15} />导入课程表</button><details className="p-2 text-[11px] text-slate-500"><summary className="flex cursor-pointer items-center gap-2"><Info size={14} />附件与联网说明</summary><p className="pt-2 leading-relaxed">支持文本、CSV / Excel、PDF、PNG / JPG / WebP；每个 ≤5 MB，最多 5 个。图片和 PDF 需要所选模型支持。仅在明确要求读取、浏览或总结网页时通过 Jina Reader 获取正文，最多 3 个；填写或保存提交链接不会读取网页。发送会将附件、日程与最近对话提交给所选 AI 服务；附件仅保留在当前页面。</p></details></div>}
-    <div aria-label="模型与 API 选项" className="agent-model-controls agent-composer-options" style={{ display: composerMenu === 'model' ? 'grid' : 'none' }}>
-      <label className="block text-xs">API 配置<select aria-label="API 配置" className="workspace-input" disabled={busy || loading} value={configs.activeId} onChange={e => { const next = { ...configs, activeId: e.target.value }; const selected = next.profiles.find(p => p.id === next.activeId); configIdentity.current = `${selected?.id}:${selected?.model}`; setConfigs(next); setModel(selected ? chosenModel(selected.id, selected.model) : ''); history.updateThread(active.id, { profileId: selected?.id, model: selected ? chosenModel(selected.id, selected.model) : '' }); void saveAIProfiles(next).catch(e => setError(e.message)) }}>{!configs.profiles.length && <option value="">尚未配置</option>}{configs.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label className="block text-xs">模型<input aria-label="当前模型" className="workspace-input" title="选择推荐模型或输入模型名称" list="agent-models" value={model} disabled={busy} onChange={e => { const value = e.target.value; setModel(value); history.updateThread(active.id, { model: value }); if (activeProfile) useConversation.setState(state => ({ models: { ...state.models, [activeProfile.id]: { defaultModel: activeProfile.model, chosenModel: value } } })) }} /><datalist id="agent-models">{modelOptions.map(m => <option key={m} value={m} />)}</datalist></label>
+    <div aria-label="模型与 API 选项" className="agent-model-controls agent-composer-options text-xs" style={{ display: composerMenu === 'model' ? 'grid' : 'none' }}>
+      <label className={activeProfile?.preset === 'openai' ? 'col-span-full' : 'block'}>API 配置
+        <select aria-label="API 配置" className="workspace-input" disabled={busy || loading} value={configs.activeId} onChange={e => switchProfile(e.target.value)}>
+          {!configs.profiles.length && <option value="">尚未配置</option>}
+          {configs.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      <AgentModelPicker key={active.id + configs.activeId} compact disabled={busy || loading || !activeProfile} provider={activeProfile?.provider} preset={activeProfile?.preset}
+        model={model} reasoningEffort={reasoningEffort} onChange={changeModel}
+        savedModels={configs.profiles.filter(p => p.baseUrl === activeProfile?.baseUrl).map(p => p.model)} />
 
       <button type="button" className="agent-config-button" disabled={busy || reading} onClick={configure}><Settings2 size={14} />管理 API 配置</button>
     </div>

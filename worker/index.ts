@@ -98,7 +98,7 @@ export default {
         if (!preset) return json({ error: '网站 AI 转发仅支持内置服务商' }, 400)
         const authorization = request.headers.get('Authorization')
         if (!authorization?.startsWith('Bearer ') || authorization.length > 5007) return json({ error: '请填写 API Key' }, 401)
-        const config = aiConfigSchema.safeParse({ ...preset, apiKey: authorization.slice(7), model: input.model || preset.model })
+        const config = aiConfigSchema.safeParse({ ...preset, apiKey: authorization.slice(7), model: input.model || preset.model, reasoningEffort: input.reasoningEffort })
         if (!config.success || typeof input.instruction !== 'string' || !input.instruction.trim() || input.instruction.length > 20000) return json({ error: 'AI 请求参数无效' }, 400)
         const zone = timeZoneSchema.optional().safeParse(input.timeZone)
         if (!zone.success) return json({ error: '无效的时区' }, 400)

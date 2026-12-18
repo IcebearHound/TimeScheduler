@@ -24,13 +24,15 @@ test('new conversation reuses the empty active thread without writing or resetti
 test('history restores conversations, drafts and model selections with isolated message context', () => {
   const storage = memory(), store = createAgentHistoryStore(storage), first = store.getState().activeId
   store.getState().append(first, { role: 'user', text: '下周实验安排' })
-  store.getState().updateThread(first, { draft: '待发送草稿', profileId: 'profile-1', model: 'my-model' })
+  store.getState().updateThread(first, { draft: '待发送草稿', profileId: 'profile-1', model: 'gpt-6.2-sol', reasoningEffort: 'high' })
   const second = store.getState().createThread()
   store.getState().append(second, { role: 'assistant', text: '第二个对话', generatedFiles: [{ name: 'notes.txt', content: '可恢复的文件' }] })
   const restored = createAgentHistoryStore(storage).getState()
   assert.equal(restored.activeId, second)
   assert.equal(restored.threads.find(t => t.id === first)?.draft, '待发送草稿')
-  assert.equal(restored.threads.find(t => t.id === first)?.model, 'my-model')
+  assert.equal(restored.threads.find(t => t.id === first)?.model, 'gpt-6.2-sol')
+  assert.equal(restored.threads.find(t => t.id === first)?.reasoningEffort, 'high')
+  assert.equal(restored.threads.find(t => t.id === second)?.reasoningEffort, undefined)
   assert.equal(restored.threads.find(t => t.id === first)?.title, '下周实验安排')
   assert.equal(restored.threads.find(t => t.id === second)?.messages.length, 1)
   assert.equal(restored.threads.find(t => t.id === second)?.messages[0].generatedFiles?.[0].content, '可恢复的文件')

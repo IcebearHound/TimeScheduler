@@ -1,6 +1,6 @@
 import { aiConfigSchema, AIConfig, proposeActions, proposeAgent, parseAgentReply, AgentReply } from './ai'
 import { localTimeZone } from '../utils/currentTime'
-import { aiPresets } from './aiPresets'
+import { aiPresets, selectModel } from './aiPresets'
 import { browserVault } from './browserVault'
 import { actionsSchema, projectActions, Snapshot, snapshotRevision } from './contracts'
 import { AgentAttachment, attachmentsSchema } from './attachments'
@@ -32,7 +32,7 @@ export async function proposeBrowserActions(config: BrowserAIConfig, instruction
     if (config.transport === 'relay') {
       if (!aiRelayEndpoint) throw new Error('网站尚未开通 AI 转发，请选择直连')
       validateAIAddress(aiRelayEndpoint)
-      const response = await fetch(aiRelayEndpoint + '/ai/propose', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` }, body: JSON.stringify({ preset: config.preset, model: config.model, timeZone, instruction, snapshot }), redirect: 'error', signal })
+      const response = await fetch(aiRelayEndpoint + '/ai/propose', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` }, body: JSON.stringify({ preset: config.preset, ...selectModel(config.provider, config.model.trim(), config.reasoningEffort), timeZone, instruction, snapshot }), redirect: 'error', signal })
       const result = await response.json()
       if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : '网站 AI 转发暂时不可用')
       actions = actionsSchema.parse(result.actions)
@@ -79,7 +79,7 @@ export async function requestBrowserAgent(config: BrowserAIConfig, instruction: 
     if (config.transport === 'relay') {
       if (!aiRelayEndpoint) throw new Error('网站尚未配置转发服务')
       validateAIAddress(aiRelayEndpoint)
-      const response = await fetch(aiRelayEndpoint + '/ai/propose', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` }, body: JSON.stringify({ mode: 'agent', preset: config.preset, model: config.model, timeZone, instruction, snapshot, attachments, webPages }), redirect: 'error', signal })
+      const response = await fetch(aiRelayEndpoint + '/ai/propose', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` }, body: JSON.stringify({ mode: 'agent', preset: config.preset, ...selectModel(config.provider, config.model.trim(), config.reasoningEffort), timeZone, instruction, snapshot, attachments, webPages }), redirect: 'error', signal })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'AI 转发失败')
       reply = parseAgentReply(result, snapshot)

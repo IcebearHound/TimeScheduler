@@ -1,11 +1,12 @@
 import { z } from 'zod'
+import { reasoningEfforts, selectModel } from './aiPresets'
 import { currentTimePrompt, getCurrentTime } from '../utils/currentTime'
 import { agentChoicesSchema } from './agentChoices'
 import { actionsSchema, Snapshot } from './contracts'
 import { AgentAttachment, attachmentsSchema } from './attachments'
 import { AgentWebPage, generatedFileSchema, webPagesSchema } from './agentArtifacts'
 
-export const aiConfigSchema = z.object({ provider: z.enum(['openai', 'anthropic', 'gemini']), baseUrl: z.string().url(), model: z.string().min(1).max(200), apiKey: z.string().min(1).max(5000) })
+export const aiConfigSchema = z.object({ provider: z.enum(['openai', 'anthropic', 'gemini']), baseUrl: z.string().url(), model: z.string().trim().min(1).max(200), reasoningEffort: z.enum(reasoningEfforts).optional(), apiKey: z.string().min(1).max(5000) })
 export type AIConfig = z.infer<typeof aiConfigSchema>
 async function requestAI(config: AIConfig, instruction: string, snapshot: Snapshot, options: { timeZone?: string; browser?: boolean; signal?: AbortSignal; agent?: boolean; attachments?: AgentAttachment[]; webPages?: AgentWebPage[] } = {}) {
   const base = new URL(config.baseUrl)
@@ -20,6 +21,7 @@ async function requestAI(config: AIConfig, instruction: string, snapshot: Snapsh
   const content = JSON.stringify({ currentTime, instruction, archive: snapshot, ...(webPages.length ? { webPages } : {}), ...(attachments.length ? { attachments: attachments.map(a => a.kind === 'text' ? a : { name: a.name, kind: a.kind }) } : {}) })
   const files = attachments.filter(a => a.kind !== 'text')
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const { reasoningEffort } = selectModel(config.provider, config.model, config.reasoningEffort)
   let path: string, body: unknown
   if (config.provider === 'anthropic') {
     path = '/messages'; headers['x-api-key'] = config.apiKey; headers['anthropic-version'] = '2023-06-01'; if (options.browser) headers['anthropic-dangerous-direct-browser-access'] = 'true'
@@ -27,16 +29,33 @@ async function requestAI(config: AIConfig, instruction: string, snapshot: Snapsh
   } else if (config.provider === 'gemini') {
     path = `/models/${encodeURIComponent(config.model)}:generateContent`; headers['x-goog-api-key'] = config.apiKey
     body = { systemInstruction: { parts: [{ text: system + taskInstructions }] }, contents: [{ role: 'user', parts: [{ text: content }, ...files.map(a => ({ inline_data: { mime_type: a.mimeType, data: a.data } }))] }], generationConfig: { responseMimeType: 'application/json' } }
+  } else if (reasoningEffort && base.origin === 'https://api.openai.com') {
+    path = '/responses'
+    headers.Authorization = `Bearer ${config.apiKey}`
+    body = {
+      model: config.model.trim(), store: false, reasoning: { effort: reasoningEffort },
+      instructions: system + taskInstructions,
+      input: [{ role: 'user', content: [
+        { type: 'input_text', text: content },
+        ...files.map(file => file.kind === 'pdf'
+          ? { type: 'input_file', filename: file.name, file_data: `data:${file.mimeType};base64,${file.data}` }
+          : { type: 'input_image', image_url: `data:${file.mimeType};base64,${file.data}`, detail: 'auto' }),
+      ] }],
+    }
   } else {
     path = '/chat/completions'; headers.Authorization = `Bearer ${config.apiKey}`
-    body = { model: config.model, messages: [{ role: 'system', content: system + taskInstructions }, { role: 'user', content: files.length ? [{ type: 'text', text: content }, ...files.map(a => a.kind === 'pdf' ? { type: 'file', file: { filename: a.name, file_data: `data:${a.mimeType};base64,${a.data}` } } : { type: 'image_url', image_url: { url: `data:${a.mimeType};base64,${a.data}` } })] : content }], temperature: 0.2 }
+    body = { model: config.model.trim(), messages: [{ role: 'system', content: system + taskInstructions }, { role: 'user', content: files.length ? [{ type: 'text', text: content }, ...files.map(a => a.kind === 'pdf' ? { type: 'file', file: { filename: a.name, file_data: `data:${a.mimeType};base64,${a.data}` } } : { type: 'image_url', image_url: { url: `data:${a.mimeType};base64,${a.data}` } })] : content }], ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : { temperature: 0.2 }) }
   }
-  const response = await fetch(config.baseUrl.replace(/\/$/, '') + path, { method: 'POST', headers, body: JSON.stringify(body), signal: options.signal || AbortSignal.timeout(90000), redirect: 'error' })
+  const response = await fetch(config.baseUrl.replace(/\/$/, '') + path, { method: 'POST', headers, body: JSON.stringify(body), signal: options.signal || AbortSignal.timeout(reasoningEffort ? 180000 : 90000), redirect: 'error' })
   if (!response.ok && files.length && [400, 413, 415, 422].includes(response.status)) throw new Error('当前模型可能不支持此图片或 PDF，或附件超出服务商限制。请切换支持文件的模型，或改用文本 / 表格后重试。')
   if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'API Key 无效或没有此模型的权限，请检查后重试' : response.status === 429 ? 'AI 服务额度不足或请求过于频繁，请检查余额或稍后重试' : response.status === 404 ? '模型或 API 地址不存在，请在高级设置中检查' : `AI 服务暂时无法完成请求（HTTP ${response.status}），请稍后重试`)
   const data = await response.json() as any
-  const raw = config.provider === 'anthropic' ? data.content?.filter((p: any) => p.type === 'text').map((p: any) => p.text).join('') : config.provider === 'gemini' ? data.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') : data.choices?.[0]?.message?.content
-  if (typeof raw !== 'string') throw new Error('AI 未返回可解析的文本')
+  if (path === '/responses' && data.status === 'incomplete') throw new Error('模型回复不完整，请缩小任务范围后重试')
+  const raw = path === '/responses'
+    ? data.output?.filter((item: any) => item.type === 'message' && item.role === 'assistant' && item.phase !== 'commentary')
+      .flatMap((item: any) => item.content || []).filter((part: any) => part.type === 'output_text').map((part: any) => part.text).join('')
+    : config.provider === 'anthropic' ? data.content?.filter((p: any) => p.type === 'text').map((p: any) => p.text).join('') : config.provider === 'gemini' ? data.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') : data.choices?.[0]?.message?.content
+  if (typeof raw !== 'string' || !raw.trim()) throw new Error('AI 未返回可解析的文本')
   let parsed: any
   try { parsed = JSON.parse(raw.replace(/^\s*```(?:json)?\s*/, '').replace(/\s*```\s*$/, '')) } catch { throw new Error('AI 返回格式无效，请补充描述后重试') }
   if (options.agent) return parseAgentReply(parsed, snapshot)

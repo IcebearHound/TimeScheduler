@@ -25,6 +25,54 @@ for (const provider of ['openai', 'anthropic', 'gemini'] as const) test(`Agent $
   })
   assert.deepEqual(await proposeAgent({ provider, baseUrl: 'https://example.com/v1', model: 'test', apiKey: 'synthetic' }, '有什么课', snapshot), reply)
 })
+for (const model of ['gpt-6.1-terra', 'gpt-6.2-sol']) {
+  for (const reasoningEffort of [undefined, 'medium', 'high'] as const) {
+    test(`OpenAI ${model} / ${reasoningEffort ?? 'default'} uses Responses and reads the assistant message`, async t => {
+      t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body))
+        assert.equal(url, 'https://api.openai.com/v1/responses')
+        assert.equal(body.model, model)
+        assert.deepEqual(body.reasoning, { effort: reasoningEffort ?? 'medium' })
+        assert.equal(body.store, false)
+        assert.ok(!('temperature' in body) && !('reasoning_effort' in body))
+        assert.match(body.instructions, /TimeScheduler/)
+        const [text, image, pdf] = body.input[0].content
+        assert.equal(JSON.parse(text.text).instruction, '查课表')
+        assert.equal(image.type, 'input_image')
+        assert.equal(image.image_url, 'data:image/png;base64,aGVsbG8=')
+        assert.equal(pdf.type, 'input_file')
+        assert.equal(pdf.file_data, 'data:application/pdf;base64,JVBERi0xLjc=')
+        return Response.json({ output: [
+          { type: 'reasoning', summary: [] },
+          { type: 'message', role: 'assistant', phase: 'commentary', content: [{ type: 'output_text', text: '正在查课表' }] },
+          { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify({ intent: 'query', message: '已查询' }) }] },
+        ] })
+      })
+      const reply = await proposeAgent({ provider: 'openai', baseUrl: 'https://api.openai.com/v1/', model, reasoningEffort, apiKey: 'mock' }, '查课表', snapshot, {
+        attachments: [
+          { kind: 'image', name: '课表.png', mimeType: 'image/png', data: 'aGVsbG8=' },
+          { kind: 'pdf', name: '课程.pdf', mimeType: 'application/pdf', data: 'JVBERi0xLjc=' },
+        ],
+      })
+      assert.equal(reply.message, '已查询')
+    })
+  }
+}
+
+test('compatible chat endpoints receive effort only on supported models', async t => {
+  const requests: any[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(url, 'https://example.com/v1/chat/completions')
+    requests.push(JSON.parse(String(init.body)))
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ intent: 'query', message: 'ok' }) } }] })
+  })
+  for (const model of ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-4.1-mini', 'deepseek-chat', 'my-custom-model']) {
+    await proposeAgent({ provider: 'openai', baseUrl: 'https://example.com/v1', model, reasoningEffort: 'high', apiKey: 'mock' }, '查课表', snapshot)
+  }
+  assert.deepEqual(requests.map(r => r.reasoning_effort), ['high', 'high', undefined, undefined, undefined])
+  assert.deepEqual(requests.map(r => r.temperature), [undefined, undefined, 0.2, 0.2, 0.2])
+})
+
 test('hosted Agent preserves clarification without requiring a nonempty action list', async t => {
   const reply = { intent: 'clarify', message: '实验安排在哪一天、几点？', actions: [], eventIds: [] }
   t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] })))

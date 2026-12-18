@@ -28,6 +28,24 @@ for (const preset of Object.keys(aiPresets)) test(`hosted AI ${preset} uses pres
   assert.deepEqual(await response.json(), { actions: [action] })
   assert.equal(calls, 1)
 })
+test('OpenAI relay forwards reasoning effort and rejects unsupported levels before contacting OpenAI', async t => {
+  const efforts: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses')
+    const body = JSON.parse(String(init.body))
+    efforts.push(body.reasoning.effort)
+    const text = JSON.stringify({ intent: 'query', message: 'ok', actions: [] })
+    return Response.json({ output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }] })
+  })
+  const send = (reasoningEffort: string) => worker.fetch(request({
+    preset: 'openai', mode: 'agent', model: 'gpt-6.2-sol', reasoningEffort, instruction: '查日程', snapshot: initial,
+  }), env)
+  assert.equal((await send('high')).status, 200)
+  assert.equal((await send('medium')).status, 200)
+  assert.equal((await send('none')).status, 400)
+  assert.deepEqual(efforts, ['high', 'medium'])
+})
+
 test('AI relay rejects foreign origins, arbitrary providers, invalid snapshots and dangling references', async t => {
   let calls = 0
   t.mock.method(globalThis, 'fetch', async () => { calls++; return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ actions: [{ op: 'delete_event', id: 'missing' }] }) } }] })) })

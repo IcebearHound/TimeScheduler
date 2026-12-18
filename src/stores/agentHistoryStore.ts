@@ -1,10 +1,11 @@
 import { create } from 'zustand'
 import { z } from 'zod'
+import { reasoningEfforts } from '../integrations/aiPresets'
 import { agentChoicesSchema } from '../integrations/agentChoices'
 import { generatedFileSchema } from '../integrations/agentArtifacts'
 
 const messageSchema = z.object({ role: z.enum(['user', 'assistant']), text: z.string(), choices: agentChoicesSchema.optional(), ids: z.array(z.string()).optional(), files: z.array(z.string()).optional(), generatedFiles: z.array(generatedFileSchema).optional() })
-const threadSchema = z.object({ id: z.string(), title: z.string(), createdAt: z.string(), updatedAt: z.string(), messages: z.array(messageSchema), draft: z.string(), profileId: z.string().optional(), model: z.string().optional() })
+const threadSchema = z.object({ id: z.string(), title: z.string(), createdAt: z.string(), updatedAt: z.string(), messages: z.array(messageSchema), draft: z.string(), profileId: z.string().optional(), model: z.string().optional(), reasoningEffort: z.enum(reasoningEfforts).optional() })
 const historySchema = z.object({ version: z.literal(1), activeId: z.string(), threads: z.array(threadSchema) })
 export type AgentMessage = z.infer<typeof messageSchema>
 export type AgentThread = z.infer<typeof threadSchema>
@@ -14,7 +15,7 @@ type HistoryState = {
   threads: AgentThread[]; activeId: string; storageError: string
   createThread: () => string; selectThread: (id: string) => void; deleteThread: (id: string) => void
   renameThread: (id: string, title: string) => void
-  updateThread: (id: string, changes: Partial<Pick<AgentThread, 'draft' | 'profileId' | 'model'>>) => void
+  updateThread: (id: string, changes: Partial<Pick<AgentThread, 'draft' | 'profileId' | 'model' | 'reasoningEffort'>>) => void
   append: (id: string, message: AgentMessage) => void
 }
 export function createAgentHistoryStore(storage: Pick<Storage, 'getItem' | 'setItem'> | undefined) {
