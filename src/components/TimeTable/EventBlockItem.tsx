@@ -84,6 +84,9 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
   const isMultiDay = startDay !== endDay
   const dayDiff = Math.round((new Date(endDay).getTime() - new Date(startDay).getTime()) / 86400000)
   const timeDisplay = !isMultiDay ? `${st} - ${et}` : dayDiff === 1 ? `${st} - 次日 ${et}` : `${st} - ${et} (+${dayDiff}天)`
+  const clipToDay = isMobile && horizontal && isMultiDay
+  const startLabel = clipToDay && continuesBefore ? '00:00' : st
+  const endLabel = clipToDay && (continuesAfter || et === '00:00') ? '24:00' : et
   const baseColor = event.color || eventChain?.color || eventType?.color || '#3B82F6'
   const selected = selectedEventId === event.id || selectedEventIds.has(event.id)
   const appearance = {
@@ -199,7 +202,10 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
                 !horizontal && eventType?.emoji && <span aria-hidden="true" className="event-type-mark">{eventType.emoji}</span>}
               <span className="truncate">{event.name}</span>
             </div>
-            <div className="event-clock truncate"><span>{st}</span><span>{isMultiDay ? timeDisplay.slice(st.length) : <><span className="time-dash">–</span>{et}</>}</span></div>
+            <div className="event-clock truncate">
+              <span>{startLabel}</span>
+              <span>{isMultiDay && !clipToDay ? timeDisplay.slice(st.length) : <><span className="time-dash">–</span>{endLabel}</>}</span>
+            </div>
             {location && <div className="event-location"><MapPin size={12} aria-hidden="true" /><span className="truncate">{location}</span></div>}
           </div>
         </div>

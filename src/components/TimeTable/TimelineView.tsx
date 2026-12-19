@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, useEffect } from 'react'
-import { Clock3 } from 'lucide-react'
+import { Clock3, Moon, MoonStar, Sun, Sunrise } from 'lucide-react'
 import useUIStore from '../../stores/uiStore'
 import useLayoutStore from '../../stores/layoutStore'
 import { calendarDays, eventsByDay } from '../../utils/calendarView'
@@ -10,10 +10,25 @@ import TimeScale, { calendarSlotHeight } from './TimeScale'
 import useCalendarEvents from './useCalendarEvents'
 import { GridDragProvider } from './useGridDrag'
 import { addDays } from '../../utils/dateUtils'
-import { needsEarlyHours } from '../../utils/timelineLayout'
+import { dayPeriods, needsEarlyHours } from '../../utils/timelineLayout'
 import './timeline.css'
 
 const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const periodIcons = { 0: MoonStar, 6: Sunrise, 12: Sun, 18: Moon }
+
+function PeriodRuler({ firstHour }: { firstHour: number }) {
+  const clock = (hour: number) => String(hour).padStart(2, '0') + ':00'
+  return <div data-calendar-header className="period-ruler">
+    {dayPeriods.map(({ hour, label }) => {
+      if (hour < firstHour) return null
+      const Icon = periodIcons[hour]
+      return <div key={hour} data-period={hour}>
+        <strong><Icon size={15} aria-hidden="true" />{label}</strong>
+        <span>{clock(hour)}–{clock(hour + 6)}</span>
+      </div>
+    })}
+  </div>
+}
 
 export default function TimelineView({ multiDay }: { multiDay: boolean }) {
   const [peek, setPeek] = useState(0)
@@ -45,7 +60,7 @@ function TimelineGrid({ multiDay, peek }: { multiDay: boolean; peek: number }) {
     const observer = new ResizeObserver(([entry]) => setRowWidth(entry.contentRect.width))
     observer.observe(el)
     return () => observer.disconnect()
-  }, [horizontal])
+  }, [horizontal, isMobile])
 
   useEffect(() => {
     const resize = () => setSlotHeight(calendarSlotHeight())
@@ -69,29 +84,30 @@ function TimelineGrid({ multiDay, peek }: { multiDay: boolean; peek: number }) {
 
   const early = horizontal && needsEarlyHours(schedule, now)
   const firstHour = early || allHours ? 0 : 6
-  const compact = horizontal && rowWidth < 560
+  const compact = horizontal && !isMobile && rowWidth < 560
   const step = compact ? 6 : rowWidth / (24 - firstHour) < 41 ? 3 : 2
   const ticks = (24 - firstHour) / step
   const nowPosition = (now.getHours() + now.getMinutes() / 60 - firstHour) / (24 - firstHour)
   const showTime = !compact && days.some(day => day.toDateString() === today)
   const rows = horizontal ? schedule.map(({events: items}) => {
+    if (isMobile) return '1fr'
     const stacked = !compact && items.some((item, i) => i > 0 && item.startTime < items[i - 1].endTime)
     return stacked
-      ? 'minmax(var(--stacked-min, 0px), var(--stacked-row, 1.28fr))'
-      : 'minmax(var(--row-min, 0px), 1fr)'
+      ? 'minmax(0, var(--stacked-row, 1.28fr))'
+      : 'minmax(0, 1fr)'
   }) : []
-  if (horizontal) return <div key="rows" ref={scrollRef} data-calendar-scroll data-layout="horizontal" role="region" aria-label="日程时间表" className="timeline-rows" data-step={step} data-compact={compact || undefined}
+  if (horizontal) return <div key="rows" ref={scrollRef} data-calendar-scroll data-layout="horizontal" role="region" aria-label="日程时间表" className="timeline-rows" data-step={isMobile ? undefined : step} data-compact={compact || undefined}
     style={{ gridTemplateRows: `var(--ruler-height) ${rows.join(' ')}` }}>
     {early ? <div className="row-corner"><Clock3 size={14} />24h</div> :
       <button className="row-corner" aria-pressed={allHours} aria-label="显示全天 24 小时" title={allHours ? '收起空闲的凌晨时段' : '展开 0 至 6 点'} onClick={() => setAllHours(!allHours)}><Clock3 size={14} />24h</button>}
-    <div className="row-hours" data-calendar-header aria-hidden="true" ref={ruler}>
+    {isMobile ? <PeriodRuler firstHour={firstHour} /> : <div className="row-hours" data-calendar-header aria-hidden="true" ref={ruler}>
       {Array.from({ length: ticks + 1 }, (_, i) => {
         const tick = i / ticks
         const collision = showTime && Math.abs(tick - nowPosition) * rowWidth < (i === 0 || i === ticks ? 72 : 48)
         return <span key={i} hidden={collision} style={{ left: `${tick * 100}%` }}>{String(firstHour + i * step).padStart(2, '0')}:00</span>
       })}
       {showTime && <time style={{ left: `clamp(26px, ${nowPosition * 100}%, 100% - 26px)` }}>{now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</time>}
-    </div>
+    </div>}
     {schedule.map(({day, events: items}) => <div key={+day} className="timeline-day-row">
       {heading(day, items.length)}
       <DayColumn date={day} events={items} slotHeight={slotHeight} now={now} rowWidth={rowWidth} firstHour={firstHour} compact={compact} />

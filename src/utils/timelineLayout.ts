@@ -7,6 +7,11 @@ interface Slot {
 interface Block extends Slot { left: number; width: number }
 interface Overflow { from: number; to: number; hidden: number; ids: string[] }
 
+export const dayPeriods = [
+  { hour: 0, label: '凌晨' }, { hour: 6, label: '上午' },
+  { hour: 12, label: '下午' }, { hour: 18, label: '晚上' },
+] as const
+
 // Start at 06:00 on a daytime-only schedule. Never crop an overnight event,
 // a night shift, or the current time when today is visible.
 export function needsEarlyHours(days: { day: Date; events: Event[] }[], now: Date) {
@@ -104,8 +109,21 @@ export function timelineLayout(events: Event[], date: Date, selected?: string) {
 export function compactDay(slots: Slot[], width: number, selected?: string) {
   const count = Math.max(1, Math.floor((width - 4) / 96))
   if (slots.length <= count) return slots
-  const visible = Math.max(1, Math.floor((width - 48) / 94))
+  return visibleSlots(slots, Math.max(1, Math.floor((width - 48) / 94)), selected)
+}
+
+function visibleSlots(slots: Slot[], visible: number, selected?: string) {
   const chosen = slots.findIndex(slot => slot.event.id === selected)
   if (chosen < visible) return slots.slice(0, visible)
   return [...slots.slice(0, visible - 1), slots[chosen]]
+}
+
+// Use the clipped local start: a continuation from yesterday belongs to
+// midnight. The strip above the cards still spans the full occupied interval.
+export function periodCards(slots: Slot[], firstHour: number, selected?: string) {
+  return dayPeriods.filter(p => p.hour >= firstHour).map(({ hour, label }) => {
+    const items = slots.filter(s => s.from >= hour * 60 && s.from < (hour + 6) * 60)
+    const visible = visibleSlots(items, 2, selected)
+    return { hour, label, visible, hidden: items.length - visible.length }
+  })
 }

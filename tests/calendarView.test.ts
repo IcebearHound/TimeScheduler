@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { Event, EventGroup } from '../src/types/event'
 import { calendarDays, calendarRange, eventsInView, pageDate } from '../src/utils/calendarView'
 import { getConflictingEvents } from '../src/utils/eventUtils'
-import { compactDay, needsEarlyHours, rowCaptions, timelineLayout } from '../src/utils/timelineLayout'
+import { compactDay, needsEarlyHours, periodCards, rowCaptions, timelineLayout } from '../src/utils/timelineLayout'
 import { formatDate } from '../src/utils/dateUtils'
 
 const date = (day: string, time = '00:00') => new Date(`${day}T${time}`)
@@ -107,6 +107,24 @@ test('compact day keeps events in order and exposes a selected result even in a 
   assert.deepEqual(compactDay(slots, 334, 'e').map(s => s.event.id), ['a', 'b', 'e'])
   assert.deepEqual(compactDay(slots, 264, 'd').map(s => s.event.id), ['a', 'd'])
   assert.deepEqual(compactDay(slots, 540), slots)
+})
+
+test('mobile time bands keep empty periods and never duplicate a class spanning noon', () => {
+  const at = (time: string) => date('2026-11-18', time)
+  const evening = event('reading', at('18:00'), at('20:00'))
+  const ids = (items: Event[], first: number, selected?: string) =>
+    periodCards(timelineLayout(items, at('00:00')).slots, first, selected)
+      .map(p => [p.hour, p.visible.map(s => s.event.id), p.hidden])
+  assert.deepEqual(ids([evening], 6), [[6, [], 0], [12, [], 0], [18, ['reading'], 0]])
+  const entries = [
+    event('night', date('2026-11-17', '23:30'), at('00:30')),
+    event('run', at('06:00'), at('06:30')), event('lab', at('11:30'), at('13:15')),
+    event('talk', at('12:00'), at('12:45')), event('test', at('13:00'), at('15:00')),
+    event('work', at('17:59'), at('18:30')), evening,
+  ]
+  assert.deepEqual(ids(entries, 0, 'work'), [
+    [0, ['night'], 0], [6, ['run', 'lab'], 0], [12, ['talk', 'work'], 1], [18, ['reading'], 0],
+  ])
 })
 
 test('agenda pagination and clipping agree with the displayed day count', () => {

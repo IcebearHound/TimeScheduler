@@ -8,7 +8,7 @@ import useUIStore from '../../stores/uiStore'
 import useEventStore from '../../stores/eventStore'
 import useEventGroupStore from '../../stores/eventGroupStore'
 import { createPortal } from 'react-dom'
-import { compactDay, rowCaptions, timelineLayout } from '../../utils/timelineLayout'
+import { compactDay, periodCards, rowCaptions, timelineLayout } from '../../utils/timelineLayout'
 import useDismissiblePanel from '../../utils/useDismissiblePanel'
 import ModalShell from '../ModalShell'
 import useGridDrag from './useGridDrag'
@@ -39,9 +39,10 @@ export default function DayColumn({ date, events, slotHeight: slotH, now, rowWid
   const highlightedChainId = useEventStore(s => selectedEventId ? s.events.get(selectedEventId)?.chainId || null : null)
   const totalH = 24 * slotH
   const { blocks, overflow, slots } = useMemo(() => timelineLayout(events, date, selectedEventId), [events, date, selectedEventId])
-  const captions = horizontal && !compact ? rowCaptions(blocks, rowWidth, firstHour) : []
-  const shelf = compact && horizontal ? compactDay(slots, rowWidth, selectedEventId) : null
-  const popupTitle = shelf ? `${date.getMonth() + 1}月${date.getDate()}日的日程` : '重叠日程'
+  const captions = horizontal && !mobile && !compact ? rowCaptions(blocks, rowWidth, firstHour) : []
+  const shelf = horizontal && compact ? compactDay(slots, rowWidth, selectedEventId) : null
+  const periods = horizontal && mobile ? periodCards(slots, firstHour, selectedEventId) : null
+  const popupTitle = shelf || periods ? `${date.getMonth() + 1}月${date.getDate()}日的日程` : '重叠日程'
   const percent = (minutes: number) => `${minutes * 100 / ((24 - firstHour) * 60)}%`
   const position = (minutes: number) => percent(minutes - firstHour * 60)
   const minute = now.getHours() * 60 + now.getMinutes()
@@ -83,12 +84,19 @@ export default function DayColumn({ date, events, slotHeight: slotH, now, rowWid
       continuesBefore={b.continuesBefore} continuesAfter={b.continuesAfter} />
   }
 
+  function more(hidden: number) {
+    return hidden > 0 && <button type="button" className="shelf-more"
+      aria-label={`查看${date.getMonth() + 1}月${date.getDate()}日的全部 ${slots.length} 项日程`}
+      onClick={() => setExpandPopup(slots.map(s => s.event.id))}>+{hidden}</button>
+  }
+
   return (
     <div data-day-column data-first-hour={firstHour} data-slot-height={horizontal ? undefined : slotH} className={`calendar-day-column relative ${date.getDay() === 0 || date.getDay() === 6 ? 'is-weekend' : ''} ${now.toDateString() === date.toDateString() ? 'is-today' : ''}`} style={horizontal ? { gridTemplateColumns: `repeat(${24 - firstHour}, minmax(0, 1fr))` } : { minHeight: totalH }}>
       {!horizontal && <OffscreenEvents date={date} events={events} height={totalH} />}
       {HOURS.slice(firstHour).map(hour => (
           <div key={hour} data-hour={hour} className="calendar-slot relative group cursor-pointer"
-          style={horizontal ? undefined : { height: slotH }}
+          data-period={mobile && !horizontal ? hour - hour % 6 : undefined}
+          style={periods ? { gridRow: 1, gridColumn: hour - firstHour + 1 } : horizontal ? undefined : { height: slotH }}
           onPointerDown={event => {
             if (event.pointerType === 'touch') { drag.suppressClick.current = false; startSlotLongPress(event, hour) }
             else drag.begin(event, { kind: 'create', date })
@@ -109,18 +117,24 @@ export default function DayColumn({ date, events, slotHeight: slotH, now, rowWid
         </div>
       ))}
       {now.toDateString() === date.toDateString() && <div data-current-time role="img" aria-label={`当前时间 ${now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`} className="calendar-now-line" style={horizontal ? { left: position(minute) } : { top: minute * slotH / 60 }}><span /></div>}
-      {shelf ? <>
+      {shelf || periods ? <>
         <div className="day-strip" aria-hidden="true">
           {blocks.map(b => <TimeMark key={b.event.id} event={b.event} style={{
             left: position(b.from), width: percent(b.to - b.from), top: `${b.left}%`, height: `${b.width}%`,
           }} />)}
         </div>
-        <div className="day-shelf">
+        {periods && <div className="day-periods">
+          {periods.map(({ hour, label, visible, hidden }) => <div key={hour} data-period={hour}>
+            {visible.length > 0 && <div className="period-events" role="group" aria-label={label}>
+              {visible.map(b => eventItem(b))}
+              {more(hidden)}
+            </div>}
+          </div>)}
+        </div>}
+        {shelf && <div className="day-shelf">
           {shelf.map(b => eventItem(b))}
-          {slots.length > shelf.length && <button type="button" className="shelf-more"
-            aria-label={`查看${date.getMonth() + 1}月${date.getDate()}日的全部 ${slots.length} 项日程`}
-            onClick={() => setExpandPopup(slots.map(s => s.event.id))}>+{slots.length - shelf.length}</button>}
-        </div>
+          {more(slots.length - shelf.length)}
+        </div>}
       </> : blocks.map((b, i) => (
         <div key={b.event.id} data-stacked={horizontal && b.width < 100 ? true : undefined} className={horizontal ? 'row-span' : 'pointer-events-auto absolute px-0.5'}
           data-marker={captions[i]?.anchor}
@@ -133,7 +147,7 @@ export default function DayColumn({ date, events, slotHeight: slotH, now, rowWid
           {eventItem(b, !horizontal && b.width < 60)}
         </div>
       ))}
-      {!shelf && overflow.map(run => <button key={run.from} type="button" aria-label={`查看该时段的 ${run.ids.length} 项日程，其中 ${run.hidden} 项已折叠`}
+      {!shelf && !periods && overflow.map(run => <button key={run.from} type="button" aria-label={`查看该时段的 ${run.ids.length} 项日程，其中 ${run.hidden} 项已折叠`}
         className="calendar-overflow" style={horizontal ? { left: `min(${position(run.from)}, 100% - 30px)`, width: percent(run.to - run.from) } : { top: run.from * slotH / 60, height: Math.max((run.to - run.from) * slotH / 60 - 1, 22) }}
         onClick={() => setExpandPopup(run.ids)}>+{run.hidden}</button>)}
       {expandPopup && createPortal(<ModalShell title={popupTitle} onClose={() => setExpandPopup(null)} className="modal-backdrop z-[120]">

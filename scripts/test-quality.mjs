@@ -188,19 +188,38 @@ try {
     assert.equal(until - from, 2 * hour)
     await page.context().close()
   })
-  await check('compact rows fit the screen and a folded appointment opens from the day list', async () => {
+  await check('mobile cards line up with time bands, show exact times and keep folded appointments reachable', async () => {
     const page = await pageFor(390)
     await page.addInitScript(() => {
       const now = new Date()
       const course = { id: 'course', name: '课程', emoji: '📚', category: 'course', color: '#2563eb' }
-      const events = [8, 10, 13, 16].map(hour => {
-        const id = 'lesson-' + hour
-        return [id, { id, name: '实验课程 ' + hour, typeId: course.id, chainId: '', startTime: new Date(2026, 9, 26, hour), endTime: new Date(2026, 9, 26, hour + 1), createdAt: now, updatedAt: now, isHighlight: false, priority: 0, properties: {}, reminders: [] }]
-      })
+      const events = [[8, 13, 15, 16], [18], [8, 10, 13, 16]].flatMap((hours, day) => hours.map(hour => {
+        const id = 'lesson-' + day + '-' + hour
+        return [id, { id, name: '实验课程 ' + hour, typeId: course.id, chainId: '', startTime: new Date(2026, 9, 26 + day, hour), endTime: new Date(2026, 9, 26 + day, hour + 1), createdAt: now, updatedAt: now, isHighlight: false, priority: 0, properties: {}, reminders: [] }]
+      }))
       localStorage.setItem('eventStore', JSON.stringify({ events, eventTypes: [[course.id, course]], eventChains: [], semesterStartDate: now }))
     })
     await ready(page)
     const rows = page.locator('.timeline-rows')
+    assert.equal(await rows.locator('[data-day-column]').nth(2).locator('.calendar-event').count(), 4)
+    const bands = rows.locator('.period-ruler strong')
+    for (const [width, height] of [[667, 375], [390, 844]]) {
+      await page.setViewportSize({ width, height })
+      assert.deepEqual(await bands.allTextContents(), ['上午', '下午', '晚上'])
+      for (const [id, index] of [['0-8', 0], ['0-13', 1], ['1-18', 2]]) {
+        const card = rows.locator('#event-lesson-' + id)
+        const header = await rows.locator('.period-ruler > div').nth(index).boundingBox()
+        const box = await card.boundingBox()
+        assert.ok(box.x >= header.x && box.x + box.width <= header.x + header.width + 1)
+        const clock = card.locator('.event-clock')
+        assert.match(await clock.innerText(), /^\d\d:\d\d–\d\d:\d\d$/)
+        assert.ok(await clock.evaluate(el => el.clientHeight > 0 && el.scrollWidth <= el.clientWidth))
+      }
+    }
+    const expandHours = rows.getByRole('button', { name: '显示全天 24 小时' })
+    await expandHours.tap()
+    assert.deepEqual(await bands.allTextContents(), ['凌晨', '上午', '下午', '晚上'])
+    await expandHours.tap()
     const more = rows.getByRole('button', { name: '查看10月26日的全部 4 项日程' })
     assert.equal(await more.innerText(), '+1')
     assert.ok(await rows.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth))
@@ -209,7 +228,7 @@ try {
     assert.equal(await list.getByRole('listitem').count(), 4)
     await list.getByRole('button', { name: /实验课程 16/ }).tap()
     await page.locator('[data-event-details]').waitFor()
-    assert.equal(await rows.locator('#event-lesson-16').getAttribute('aria-pressed'), 'true')
+    assert.equal(await rows.locator('#event-lesson-0-16').getAttribute('aria-pressed'), 'true')
     await page.context().close()
   })
   await check('calendar controls stay reachable with both sidebars open', async () => {

@@ -170,27 +170,120 @@ button.row-corner[aria-pressed=true], button.row-corner:hover { color: var(--wor
   .timeline-rows .timeline-day-heading strong { height: 22px; }
 }
 
-/* A short screen may need to scroll, especially when a filter or storage
-   warning is visible. Keep the hour labels in view above the moving rows. */
+/* Mobile: align each day to the same six-hour columns. The strip uses
+   real minutes; the cards below it use the available space for labels. */
 html[data-layout="mobile"] .timeline-rows {
-  --row-min: 32px;
-  --stacked-min: 64px;
+  --ruler-height: 48px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scroll-padding-top: var(--ruler-height);
 }
-html[data-layout="mobile"] .timeline-rows :is(.row-corner, .row-hours) {
+html[data-layout="mobile"] .timeline-rows :is(.row-corner, .period-ruler) {
   position: sticky; top: 0; z-index: 26;
 }
+html[data-layout="mobile"] .timeline-rows .calendar-day-column {
+  container-type: inline-size; min-height: auto; grid-template-rows: 1fr;
+}
+[data-calendar-scroll] [data-period="0"] { --period-color: #63728d; }
+[data-calendar-scroll] [data-period="6"] { --period-color: #e99a16; }
+[data-calendar-scroll] [data-period="12"] { --period-color: #1a8bdd; }
+[data-calendar-scroll] [data-period="18"] { --period-color: #8461d9; }
+.calendar-time-scale strong { display: none; }
+html[data-layout="mobile"] .calendar-time-scale strong { display: block; color: var(--workspace-text); }
+html[data-layout="mobile"] .calendar-time-scale [data-period] { background: color-mix(in srgb, var(--period-color) 13%, transparent); }
+.timeline-scroll .calendar-slot[data-period] { background: color-mix(in srgb, var(--period-color) 4%, transparent); }
+.timeline-scroll .calendar-slot:is([data-hour="6"], [data-hour="12"], [data-hour="18"])[data-period] {
+  box-shadow: inset 0 1px color-mix(in srgb, var(--period-color) 40%, transparent);
+}
+.period-ruler, .day-periods { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.period-ruler { background: var(--workspace-paper); }
+.period-ruler > div, .day-periods > div {
+  container: period / inline-size;
+  box-shadow: inset 1px 0 color-mix(in srgb, var(--period-color) 23%, var(--workspace-grid));
+  background: color-mix(in srgb, var(--period-color) 4%, transparent);
+}
+.period-ruler > div {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; align-content: center; gap: 2px 8px;
+  background: color-mix(in srgb, var(--period-color) 13%, var(--workspace-paper));
+  font-variant-numeric: tabular-nums; color: var(--workspace-text); line-height: 1.25;
+}
+.period-ruler strong { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.period-ruler svg { color: color-mix(in srgb, var(--period-color) 78%, var(--workspace-text)); stroke-width: 2.3; }
+.period-ruler span { font-size: 12px; white-space: nowrap; color: color-mix(in srgb, var(--workspace-text) 40%, var(--workspace-secondary)); }
+.day-periods { position: relative; grid-area: 1 / 1 / 2 / -1; min-height: 36px; pointer-events: none; }
+.day-periods > div { display: flex; flex-direction: column; justify-content: center; padding: 12px 3px 4px 4px; }
+.period-events { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.period-events > * { pointer-events: auto; }
+.period-events .calendar-event.event-block {
+  width: 100%; margin: 0; min-width: 0; height: 42px; border-radius: 4px 7px 7px 4px;
+}
+.period-events .shelf-more {
+  grid-column: 1 / -1; height: 28px; border: 1px solid var(--workspace-line); background: var(--workspace-paper);
+}
+.period-events .event-content { padding-inline: 5px; }
+.period-events .event-content .font-bold { font-size: 13px; line-height: 1.3; }
+.period-events .event-content .event-location, .period-events .event-group-mark { display: none; }
+.period-events .event-content .event-clock {
+  display: block; margin-top: 1px; font-size: 12px; line-height: 1.25;
+  font-weight: 550; color: var(--event-ink);
+}
+.period-events .event-content .event-clock span + span { display: inline; }
+html[data-layout="mobile"] .day-strip {
+  inset: 3px 0 auto; height: 6px; z-index: 1; background: transparent;
+}
+html[data-layout="mobile"] .timeline-rows .slot-hint { overflow: clip; }
+html[data-layout="mobile"] .timeline-rows .calendar-slot::before {
+  content: ''; position: absolute; inset: 3px 0 auto; height: 6px;
+  background: color-mix(in srgb, var(--workspace-secondary) 11%, transparent);
+  border-left: 1px solid var(--workspace-paper);
+}
+html[data-layout="mobile"] .timeline-rows .calendar-now-line { top: 1px; height: 10px; z-index: 2; }
+html[data-layout="mobile"] .timeline-rows .calendar-now-line > span { left: -2px; height: 6px; width: 6px; }
+@container period (min-width: 166px) {
+  .period-events:has(.event-block + .event-block) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container period (max-width: 84px) {
+  .period-ruler span { font-size: 11px; }
+}
+@container block (max-width: 87px) {
+  .period-events .event-content { padding-inline: 2px; }
+  .period-events .event-content .event-clock { font-size: 11px; }
+}
+@container block (min-width: 137px) {
+  .period-events .event-content { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding-inline: 6px; }
+  .period-events .event-content .font-bold { min-width: 0; }
+  .period-events .event-content .event-clock { flex: none; margin: 0; }
+}
+@container calendar (min-width: 460px) {
+  html[data-layout="mobile"] .timeline-rows:not(:has([data-period="0"])) { --ruler-height: 36px; }
+}
+@container calendar (min-width: 600px) {
+  html[data-layout="mobile"] .timeline-rows { --ruler-height: 36px; }
+}
 @media (max-height: 560px) {
-  html[data-layout="mobile"] .timeline-rows { --row-min: 30px; --stacked-min: 58px; --ruler-height: 32px; }
-  html[data-layout="mobile"] .timeline-rows[data-compact] { --row-min: 34px; }
+  .day-periods { min-height: 30px; }
+  .day-periods > div { padding-block: 9px 2px; }
+  .period-events .calendar-event.event-block { height: 36px; }
+  html[data-layout="mobile"] .day-strip, html[data-layout="mobile"] .timeline-rows .calendar-slot::before { top: 2px; height: 5px; }
+  @container period (min-width: 140px) {
+    .period-events .event-block:only-child { height: 27px; }
+  }
   html[data-layout="mobile"] .timeline-rows .timeline-day-heading { flex-direction: row; gap: 2px; }
   html[data-layout="mobile"] .timeline-rows .timeline-day-heading strong { font-size: 14px; height: 24px; width: 24px; }
   html[data-layout="mobile"] .timeline-rows .timeline-day-heading span { font-size: 11px; }
   html[data-layout="mobile"] .timeline-heading .timeline-day-heading { padding: 5px 0; }
   html[data-layout="mobile"] .edge-note > div { max-height: 32px; }
 }
+@container period (max-width: 72px) {
+  .period-events .calendar-event.event-block { height: 50px; }
+  .period-events .event-content .event-clock span + span { display: block; }
+  .period-events .event-content .font-bold { font-size: 12px; }
+}
+/* Keep the move grip on the title line, clear of both clock labels. */
+.period-events .event-block:has(.touch-drag-handle) { height: 60px; }
+.period-events .event-block:has(.touch-drag-handle) .event-content { display: block; }
+.period-events .event-block:has(.touch-drag-handle) .font-bold { padding-right: 24px; min-height: 25px; }
+.period-events .event-block .touch-drag-handle { top: 2px; right: 2px; width: 24px; height: 24px; }
 
 .calendar-quick-look {
   position: fixed; z-index: 49; pointer-events: none; width: 252px; padding: 12px 15px;
