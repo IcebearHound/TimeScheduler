@@ -170,6 +170,28 @@ button.row-corner[aria-pressed=true], button.row-corner:hover { color: var(--wor
   .timeline-rows .timeline-day-heading strong { height: 22px; }
 }
 
+/* A short screen may need to scroll, especially when a filter or storage
+   warning is visible. Keep the hour labels in view above the moving rows. */
+html[data-layout="mobile"] .timeline-rows {
+  --row-min: 32px;
+  --stacked-min: 64px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: var(--ruler-height);
+}
+html[data-layout="mobile"] .timeline-rows :is(.row-corner, .row-hours) {
+  position: sticky; top: 0; z-index: 26;
+}
+@media (max-height: 560px) {
+  html[data-layout="mobile"] .timeline-rows { --row-min: 30px; --stacked-min: 58px; --ruler-height: 32px; }
+  html[data-layout="mobile"] .timeline-rows[data-compact] { --row-min: 34px; }
+  html[data-layout="mobile"] .timeline-rows .timeline-day-heading { flex-direction: row; gap: 2px; }
+  html[data-layout="mobile"] .timeline-rows .timeline-day-heading strong { font-size: 14px; height: 24px; width: 24px; }
+  html[data-layout="mobile"] .timeline-rows .timeline-day-heading span { font-size: 11px; }
+  html[data-layout="mobile"] .timeline-heading .timeline-day-heading { padding: 5px 0; }
+  html[data-layout="mobile"] .edge-note > div { max-height: 32px; }
+}
+
 .calendar-quick-look {
   position: fixed; z-index: 49; pointer-events: none; width: 252px; padding: 12px 15px;
   border: 1px solid var(--workspace-line); border-left: 4px solid var(--event-accent);

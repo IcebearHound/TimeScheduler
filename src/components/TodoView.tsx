@@ -355,7 +355,7 @@ export default function TodoView({ embedded = false, onNavigate }: { embedded?: 
           {([{ id: 'all', name: '全部' }, { id: 'pending', name: '待完成' }, { id: 'completed', name: '已完成' }] as const).map(item => <button key={item.id} aria-pressed={filter === item.id} onClick={() => { setFilter(item.id); setShowAll(false) }} >{item.name}</button>)}
         </div>}
       </div>
-      <div className={`${embedded ? '' : 'min-h-0 flex-1 overflow-y-auto'} space-y-1 px-3 pb-4`}>
+      <div className={`${embedded ? '' : 'min-h-0 flex-1 overflow-y-auto'} todo-items space-y-1 px-3 pb-4`}>
         {!hasItems && <div className="todo-empty">
           <span aria-hidden="true"><ListTodo size={25} strokeWidth={1.6} /></span>
           <h3>暂无待办</h3>

@@ -73,7 +73,7 @@ export default function MobileSheet({ title, closeLabel, onClose, children, fill
     }}
     onPointerCancel={() => { outsideTouch.current = null }}
     onClick={e => { if (e.target === e.currentTarget && beganOutside.current) dismiss() }}>
-    <div ref={panel} role="dialog" aria-modal="true" aria-label={title} data-mobile-sheet={title} className="mobile-sheet" style={{ maxHeight: height, ...(expanded ? { maxWidth: 'none' } : {}), ...(fill ? { height } : {}), transform: offset ? `translateY(${offset}px)` : undefined } as CSSProperties}>
+    <div ref={panel} role="dialog" aria-modal="true" aria-label={title} data-mobile-sheet={title} className="mobile-sheet" style={{ maxHeight: `min(100%, ${height}px)`, ...(expanded ? { maxWidth: 'none' } : {}), ...(fill ? { height } : {}), transform: offset ? `translateY(${offset}px)` : undefined } as CSSProperties}>
       <header className="mobile-sheet-header" data-sheet-drag
         onPointerDown={e => {
           if (!e.isPrimary || e.button !== 0 || (e.target as HTMLElement).closest('button')) return

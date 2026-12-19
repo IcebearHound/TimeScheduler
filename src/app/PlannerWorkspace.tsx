@@ -65,14 +65,16 @@ export default function PlannerWorkspace() {
   const mobile = useLayoutStore(s => s.isMobile)
   return <>
     <a className="skip-link" href="#calendar-main">跳到日历</a>
-    {mobile ? <MobileHeader /> : <Header />}
+    {!mobile && <Header />}
     <StorageNotice />
     <div className="app-main flex flex-1 overflow-hidden">
       <WorkspaceSidebars>
         <main id="calendar-main" tabIndex={-1} aria-label="日历工作台" className="calendar-container min-w-0 flex-1 flex flex-col outline-none">
-          {!mobile && <CalendarToolbar />}
-          <WorkspaceOverview />
-          <CalendarEmptyState />
+          {mobile ? <MobileHeader /> : <>
+            <CalendarToolbar />
+            <WorkspaceOverview />
+            <CalendarEmptyState />
+          </>}
           <TimeTable />
         </main>
       </WorkspaceSidebars>

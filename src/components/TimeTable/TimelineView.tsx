@@ -54,8 +54,8 @@ function TimelineGrid({ multiDay, peek }: { multiDay: boolean; peek: number }) {
   }, [])
 
   useLayoutEffect(() => {
-    if (!horizontal && scrollRef.current && !isJumping()) {
-      scrollRef.current.scrollTop = (isMobile ? 6 : 7) * slotHeight - 12
+    if (scrollRef.current && !isJumping()) {
+      scrollRef.current.scrollTop = horizontal ? 0 : (isMobile ? 6 : 7) * slotHeight - 12
       scrollRef.current.scrollLeft = 0
     }
   }, [currentDate, multiDay, slotHeight, isMobile, horizontal])
@@ -74,11 +74,13 @@ function TimelineGrid({ multiDay, peek }: { multiDay: boolean; peek: number }) {
   const ticks = (24 - firstHour) / step
   const nowPosition = (now.getHours() + now.getMinutes() / 60 - firstHour) / (24 - firstHour)
   const showTime = !compact && days.some(day => day.toDateString() === today)
-  const rows = horizontal ? schedule.map(({events: items}) =>
-    !compact && items.some((item, i) => i > 0 && item.startTime < items[i - 1].endTime)
-      ? 'minmax(0, var(--stacked-row, 1.28fr))' : 'minmax(0, 1fr)'
-  ) : []
-  if (horizontal) return <div key="rows" data-calendar-scroll data-layout="horizontal" role="region" aria-label="日程时间表" className="timeline-rows" data-step={step} data-compact={compact || undefined}
+  const rows = horizontal ? schedule.map(({events: items}) => {
+    const stacked = !compact && items.some((item, i) => i > 0 && item.startTime < items[i - 1].endTime)
+    return stacked
+      ? 'minmax(var(--stacked-min, 0px), var(--stacked-row, 1.28fr))'
+      : 'minmax(var(--row-min, 0px), 1fr)'
+  }) : []
+  if (horizontal) return <div key="rows" ref={scrollRef} data-calendar-scroll data-layout="horizontal" role="region" aria-label="日程时间表" className="timeline-rows" data-step={step} data-compact={compact || undefined}
     style={{ gridTemplateRows: `var(--ruler-height) ${rows.join(' ')}` }}>
     {early ? <div className="row-corner"><Clock3 size={14} />24h</div> :
       <button className="row-corner" aria-pressed={allHours} aria-label="显示全天 24 小时" title={allHours ? '收起空闲的凌晨时段' : '展开 0 至 6 点'} onClick={() => setAllHours(!allHours)}><Clock3 size={14} />24h</button>}

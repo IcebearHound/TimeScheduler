@@ -1,4 +1,5 @@
 import useUIStore from '../stores/uiStore'
+import useLayoutStore from '../stores/layoutStore'
 import AppPanel from './AppPanel'
 import { useMemo, useRef, useState } from 'react'
 import AssignmentTimeline from './AssignmentTimeline'
@@ -20,6 +21,7 @@ import { calculateReportDeadline, ReportDeadlineRule } from '../utils/reportDead
 
 const empty: AssignmentRow = { course: '', name: '', deadline: '', kind: '作业', link: '', submission: '', content: '', notes: '' }
 export default function AssignmentPanel() {
+  const mobile = useLayoutStore(s => s.isMobile)
   const events = useEventStore(s => s.events), chains = useEventStore(s => s.eventChains), types = useEventStore(s => s.eventTypes)
   const [form, setForm] = useState<AssignmentRow>(empty), [editing, setEditing] = useState<string | null>(null)
   const [creatingCourse, setCreatingCourse] = useState(false)
@@ -84,11 +86,21 @@ export default function AssignmentPanel() {
     if (suggestions.length) setNumberReview({ rows, suggestions, snapshot, revision })
     else setPreview({ rows, actions, revision })
   }
+  const addMenu = <div className="relative">
+    <button type="button" aria-label="＋ 添加作业 / 实验" aria-expanded={menu} className={mobile ? 'workspace-button primary' : 'workspace-button'} onClick={() => setMenu(!menu)}>{mobile ? '＋ 添加' : '＋ 添加作业 / 实验'}</button>
+    {menu && <>
+      <button aria-label="关闭添加任务菜单" data-dismiss-layer className="fixed inset-0 z-40" onClick={() => setMenu(false)} />
+      <div role="menu" className="absolute right-0 top-full z-50 mt-1 w-36 rounded-xl border bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+        <button role="menuitem" className="workspace-button block w-full" onClick={() => startNew()}>快捷添加</button>
+        <button role="menuitem" className="workspace-button mt-1 block w-full" onClick={() => { setMode('table'); setMenu(false) }}>从表格获取</button>
+      </div>
+    </>}
+  </div>
   return <div className="assignment-panel space-y-5">
-    <div className="relative flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">作业 / 实验</h3><button type="button" aria-expanded={menu} className="workspace-button" onClick={() => setMenu(!menu)}>＋ 添加作业 / 实验</button>
-      {menu && <><button aria-label="关闭添加任务菜单" data-dismiss-layer className="fixed inset-0 z-40" onClick={() => setMenu(false)} /><div role="menu" className="absolute right-0 top-full z-50 mt-1 rounded-xl border bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800"><button role="menuitem" className="workspace-button block w-full" onClick={() => startNew()}>快捷添加</button><button role="menuitem" className="workspace-button mt-1 block w-full" onClick={() => { setMode('table'); setMenu(false) }}>从表格获取</button></div></>}
-    </div>
-    <div onDoubleClick={e => { if (!(e.target as HTMLElement).closest('button, input, select, textarea, summary, a')) { window.getSelection()?.removeAllRanges(); useUIStore.getState().setRightPanelExpanded(!useUIStore.getState().rightPanelExpanded) } }}><p className="hidden text-[10px] text-slate-400 md:block">双击面板空白处可全屏放大；也可使用右上角放大按钮。</p><AssignmentTimeline courses={courses} tasks={tasks} types={taskTypes} onEdit={edit} onRules={(courseId, typeId) => { const task = tasks.find(e => e.chainId === courseId && e.typeId === typeId); setRulesCategory(task ? courseTaskNumberCategory(courseTaskKind(task, taskTypes)!) : undefined); setRulesCourseId(courseId) }} onQuickChange={quickChange} onToggle={(event, completed) => {
+    {!mobile && <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">作业 / 实验</h3>{addMenu}</div>}
+    <div onDoubleClick={e => { if (!(e.target as HTMLElement).closest('button, input, select, textarea, summary, a')) { window.getSelection()?.removeAllRanges(); useUIStore.getState().setRightPanelExpanded(!useUIStore.getState().rightPanelExpanded) } }}>
+    {!mobile && <p className="hidden text-[10px] text-slate-400 md:block">双击面板空白处可全屏放大；也可使用右上角放大按钮。</p>}
+    <AssignmentTimeline mobileAddMenu={mobile ? addMenu : undefined} courses={courses} tasks={tasks} types={taskTypes} onEdit={edit} onRules={(courseId, typeId) => { const task = tasks.find(e => e.chainId === courseId && e.typeId === typeId); setRulesCategory(task ? courseTaskNumberCategory(courseTaskKind(task, taskTypes)!) : undefined); setRulesCourseId(courseId) }} onQuickChange={quickChange} onToggle={(event, completed) => {
       const result = transaction.current.then(() => { useEventStore.getState().setCourseTaskCompleted(event.id, completed); setMessage('已更新完成状态，可撤销') })
       transaction.current = result.catch(e => { setMessage(e instanceof Error ? e.message : '保存失败') })
       return result

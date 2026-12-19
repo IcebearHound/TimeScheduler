@@ -51,7 +51,7 @@ export function GridDragProvider({ setPeek, children }: { setPeek: (days: number
     const day = getStartOfDay(gesture.date)
     const origin = useUIStore.getState().currentDate
     const workbench = scroll.closest('main')
-    const toolbar = workbench?.querySelector('.calendar-toolbar') ?? workbench?.querySelector('.workspace-overview')
+    const toolbar = workbench?.querySelector('.calendar-toolbar, .mobile-context')
     const step = (px: number) => Math.round(4 * px / hour)
     const anchor = clamp(firstHour * 4 + step(horizontal ? x - initial.left : y - initial.top), 0, 96)
     const at = (n: number) => {

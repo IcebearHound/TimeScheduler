@@ -40,10 +40,10 @@ export default function RightSidebar() {
   }, [expanded, isMobile, setExpanded])
   return <div ref={root} data-right-sidebar role={expanded && !isMobile ? 'dialog' : undefined} aria-modal={expanded && !isMobile ? true : undefined} aria-label="待办与课程任务" className="sidebar-workspace">
     <div className="sidebar-nav-row">
-      <nav aria-label="右边栏栏目" className="sidebar-navigation">
+      <nav aria-label={isMobile ? '待办与课程' : '右边栏栏目'} className="sidebar-navigation">
         <button className="sidebar-tab" aria-pressed={!showingAgent && tab === 'todo'} onClick={() => open('todo')}><CheckSquare size={16} aria-hidden="true" />待办</button>
-        <button className="sidebar-tab" aria-pressed={!showingAgent && tab === 'assignments'} onClick={() => open('assignments')}><FlaskConical size={16} aria-hidden="true" />实验作业</button>
-        <button className="sidebar-tab" aria-pressed={!showingAgent && tab === 'overview'} onClick={() => open('overview')}><BookOpen size={16} aria-hidden="true" />课程概览</button>
+        <button className="sidebar-tab" aria-label="实验作业" aria-pressed={!showingAgent && tab === 'assignments'} onClick={() => open('assignments')}><FlaskConical size={16} aria-hidden="true" />{isMobile ? '作业' : '实验作业'}</button>
+        <button className="sidebar-tab" aria-label="课程概览" aria-pressed={!showingAgent && tab === 'overview'} onClick={() => open('overview')}><BookOpen size={16} aria-hidden="true" />{isMobile ? '概览' : '课程概览'}</button>
         <button className="sidebar-tab" aria-pressed={showingAgent} onClick={() => open('ai')}><Sparkles size={16} aria-hidden="true" />Agent</button>
         {selected && <button className="sidebar-tab" aria-pressed={!showingAgent && tab === 'details'} onClick={() => open('details')}><Info size={16} aria-hidden="true" />详情</button>}
       </nav>

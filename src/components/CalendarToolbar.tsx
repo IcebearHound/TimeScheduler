@@ -37,7 +37,12 @@ export function useCalendarNavigation() {
   const rangeEnd = date.getFullYear() === end.getFullYear() ? monthDay.format(end) : dayLabel(end)
   const range = count === 1 ? dayLabel(date) : `${dayLabel(date)} – ${rangeEnd}`
   const title = view === 'month' ? fullMonth.format(date) : view === 'day' ? `${dayLabel(date)} · ${weekday.format(date)}` : range
-  return { view, title, move: (direction: -1 | 1) => showDate(pageDate(date, view, count, direction)), today: () => showDate(new Date()) }
+  const shortDate = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`
+  const multiple = (view === 'week' || view === 'agenda') && count > 1
+  const compactRange = multiple ? `${shortDate(date)}–${shortDate(end)}` : monthDay.format(date)
+  const showYear = date.getFullYear() !== year || (multiple && end.getFullYear() !== year)
+  const shortTitle = view === 'month' ? title : showYear ? `${date.getFullYear()}年\n${compactRange}` : compactRange
+  return { view, title, shortTitle, move: (direction: -1 | 1) => showDate(pageDate(date, view, count, direction)), today: () => showDate(new Date()) }
 }
 
 export function ViewSwitch({ mobile = false }: { mobile?: boolean }) {
@@ -48,12 +53,14 @@ export function ViewSwitch({ mobile = false }: { mobile?: boolean }) {
   </div>
 }
 
-export function DateJump({ title, mobile = false }: { title: string; mobile?: boolean }) {
+export function DateJump({ title, compactTitle }: { title: string; compactTitle?: string }) {
   const date = useUIStore(s => s.currentDate)
   const popup = useToolbarPopup()
   return <div ref={popup.root} className="relative date-popup-anchor">
     <h2 aria-label={title}><button {...popup.triggerProps} aria-label="跳转到日期" title="跳转到日期" className="period-title">
-      <span className={mobile ? 'mobile-date' : ''} data-calendar-period>{title}</span><ChevronDown size={16} aria-hidden="true" />
+      <span data-calendar-period>{title}</span>
+      {compactTitle && <span className="compact-date">{compactTitle}</span>}
+      <ChevronDown size={16} aria-hidden="true" />
     </button></h2>
     {popup.open && <DateNavigator date={date} onChoose={day => { showDate(day); popup.close() }} />}
   </div>
@@ -82,6 +89,13 @@ export function CalendarFilter() {
   </div>
 }
 
+function showStandardWeek() {
+  const ui = useUIStore.getState()
+  ui.setCalendarDayCount(7)
+  showDate(getStartOfWeek(ui.currentDate))
+  ui.setViewMode(ui.viewMode === 'agenda' ? 'agenda' : 'week')
+}
+
 export function CalendarRangeOptions({ mobile = false }: { mobile?: boolean }) {
   const view = useUIStore(s => s.viewMode)
   const count = useUIStore(s => s.calendarDayCount)
@@ -97,20 +111,16 @@ export function CalendarRangeOptions({ mobile = false }: { mobile?: boolean }) {
     {!mobile && <div role="group" aria-label="显示天数" className="day-count-switch">
       {DAY_COUNTS.map(n => <button key={n} aria-pressed={n === count} onClick={() => setCount(n)}>{n}天</button>)}
     </div>}
-    <select aria-label="显示天数" className="calendar-control" value={count} onChange={e => setCount(Number(e.target.value))}>
-      {DAY_COUNTS.map(n => <option key={n} value={n}>显示 {n} 天</option>)}
+    <select aria-label="显示天数" className="calendar-control" value={count}
+      onChange={e => e.target.value === 'week' ? showStandardWeek() : setCount(Number(e.target.value))}>
+      {DAY_COUNTS.map(n => <option key={n} value={n}>{mobile ? `${n}天` : `显示 ${n} 天`}</option>)}
+      {mobile && <option value="week">标准周</option>}
     </select>
   </div>
 }
 
 export function StandardWeek() {
-  const view = useUIStore(s => s.viewMode)
-  return <button className="calendar-control standard-week" onClick={() => {
-    const ui = useUIStore.getState()
-    ui.setCalendarDayCount(7)
-    showDate(getStartOfWeek(ui.currentDate))
-    ui.setViewMode(view === 'agenda' ? 'agenda' : 'week')
-  }}><CalendarDays size={15} aria-hidden="true" /><span>标准周</span></button>
+  return <button className="calendar-control standard-week" onClick={showStandardWeek}><CalendarDays size={15} aria-hidden="true" /><span>标准周</span></button>
 }
 
 export default function CalendarToolbar() {
