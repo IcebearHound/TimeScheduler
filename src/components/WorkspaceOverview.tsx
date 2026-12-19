@@ -47,15 +47,15 @@ export default function WorkspaceOverview() {
   }, [events, now])
   return <section className="workspace-overview" aria-label="日程概览">
     <div className="overview-main">
-      <div className="overview-heading">
-        <h1>日程工作台</h1>
-        <div className="workspace-eyebrow"><CalendarDays size={14} aria-hidden="true" />{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</div>
-      </div>
-      <button className="overview-today" title="查看今天的日程" onClick={() => {
+      <h1 className="sr-only">日程工作台</h1>
+      <button className="overview-today" title={`查看今天的日程 · ${now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}`} onClick={() => {
         const ui = useUIStore.getState()
         ui.setCurrentDate(new Date())
         ui.setViewMode('day')
-      }}>今天 <strong>{summary.today}</strong> 个日程</button>
+      }}>
+        <CalendarDays size={15} aria-hidden="true" />
+        <span>今天 <strong>{summary.today}</strong> 项</span>
+      </button>
       {summary.upcoming && <button className="overview-next" onClick={() => navigateToEvent(summary.upcoming!.id)}>
         <span>{summary.upcoming.startTime <= now ? '进行中' : '接下来'}</span>
         <time dateTime={summary.upcoming.startTime.toISOString()}>{summary.upcoming.startTime.toDateString() === now.toDateString() ? summary.upcoming.startTime.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : summary.upcoming.startTime.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>

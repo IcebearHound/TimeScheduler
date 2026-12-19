@@ -188,6 +188,30 @@ try {
     assert.equal(until - from, 2 * hour)
     await page.context().close()
   })
+  await check('compact rows fit the screen and a folded appointment opens from the day list', async () => {
+    const page = await pageFor(390)
+    await page.addInitScript(() => {
+      const now = new Date()
+      const course = { id: 'course', name: '课程', emoji: '📚', category: 'course', color: '#2563eb' }
+      const events = [8, 10, 13, 16].map(hour => {
+        const id = 'lesson-' + hour
+        return [id, { id, name: '实验课程 ' + hour, typeId: course.id, chainId: '', startTime: new Date(2026, 9, 26, hour), endTime: new Date(2026, 9, 26, hour + 1), createdAt: now, updatedAt: now, isHighlight: false, priority: 0, properties: {}, reminders: [] }]
+      })
+      localStorage.setItem('eventStore', JSON.stringify({ events, eventTypes: [[course.id, course]], eventChains: [], semesterStartDate: now }))
+    })
+    await ready(page)
+    const rows = page.locator('.timeline-rows')
+    const more = rows.getByRole('button', { name: '查看10月26日的全部 4 项日程' })
+    assert.equal(await more.innerText(), '+1')
+    assert.ok(await rows.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth))
+    await more.tap()
+    const list = page.getByRole('dialog', { name: '10月26日的日程' })
+    assert.equal(await list.getByRole('listitem').count(), 4)
+    await list.getByRole('button', { name: /实验课程 16/ }).tap()
+    await page.locator('[data-event-details]').waitFor()
+    assert.equal(await rows.locator('#event-lesson-16').getAttribute('aria-pressed'), 'true')
+    await page.context().close()
+  })
   await check('calendar controls stay reachable with both sidebars open', async () => {
     const page = await pageFor(1100)
     await page.addInitScript(() => {

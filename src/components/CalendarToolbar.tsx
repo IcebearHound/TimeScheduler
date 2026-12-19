@@ -117,13 +117,13 @@ export default function CalendarToolbar() {
   const nav = useCalendarNavigation()
   return <div className="calendar-toolbar">
     <div className="calendar-period">
-      <button aria-label={`上一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(-1)}><ChevronLeft size={19} /></button>
       <DateJump title={nav.title} />
+      <button aria-label={`上一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(-1)}><ChevronLeft size={19} /></button>
       <button aria-label={`下一${periods[nav.view]}`} className="calendar-control" onClick={() => nav.move(1)}><ChevronRight size={19} /></button>
+      <button className="calendar-control jump-today" onClick={nav.today}>今天</button>
     </div>
     <CalendarRangeOptions />
     <div className="calendar-tools">
-      <button className="calendar-control jump-today" onClick={nav.today}>今天</button>
       {nav.view !== 'day' && <StandardWeek />}
       <FindTime />
     </div>

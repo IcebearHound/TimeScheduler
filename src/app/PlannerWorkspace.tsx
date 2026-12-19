@@ -70,9 +70,9 @@ export default function PlannerWorkspace() {
     <div className="app-main flex flex-1 overflow-hidden">
       <WorkspaceSidebars>
         <main id="calendar-main" tabIndex={-1} aria-label="日历工作台" className="calendar-container min-w-0 flex-1 flex flex-col outline-none">
+          {!mobile && <CalendarToolbar />}
           <WorkspaceOverview />
           <CalendarEmptyState />
-          {!mobile && <CalendarToolbar />}
           <TimeTable />
         </main>
       </WorkspaceSidebars>

@@ -17,40 +17,39 @@ export function needsEarlyHours(days: { day: Date; events: Event[] }[], now: Dat
   })
 }
 
-// The duration bar stays at the exact times. Let its caption use free space
-// on either side. Neighbours share each gap, even in the two overlap lanes.
+// A timed block must end where its event ends. For very short events
+// anchor a plain text label at the start instead of drawing a longer block.
 export function rowCaptions(blocks: Block[], width: number, firstHour: number) {
   const scale = width / ((24 - firstHour) * 60)
-  const desired = Math.min(124, Math.max(82, width / 7))
-  const captions = blocks.map(block => ({
-    before: 0, after: 0, need: Math.max(0, desired - (block.to - block.from) * scale),
+  const lanes = (block: Block) => block.width === 100 ? [0, 1] : [block.left ? 1 : 0]
+  const positions = blocks.map(b => ({
+    from: (b.from - firstHour * 60) * scale, to: (b.to - firstHour * 60) * scale,
+    marker: (b.to - b.from) * scale < 60 || b.to - b.from < 45,
+    limit: width, tracks: lanes(b),
   }))
-  const last = [-1, -1]
-  for (let i = 0; i < blocks.length; ++i) {
-    const block = blocks[i]
-    const lanes = block.width === 100 ? [0, 1] : [block.left ? 1 : 0]
-    const next = blocks[i + 1]
-    const free = Math.max(0, ((next?.from ?? 1440) - block.to) * scale - 4)
-    const neededBefore = Math.max(0, captions[i].need - free)
-    let before = (block.from - firstHour * 60) * scale
-    for (const lane of lanes) {
-      const j = last[lane]
-      if (j >= 0) {
-        const gap = Math.max(0, (block.from - blocks[j].to) * scale - 4)
-        // Equalise the remaining shortfall. A one-minute deadline at
-        // midnight depends on this gap more than the two-hour class before it.
-        const share = Math.min(gap, Math.max(0, (gap + captions[j].need - neededBefore) / 2))
-        captions[j].after = Math.min(captions[j].after, share)
-        before = Math.min(before, gap - captions[j].after)
-      }
-      last[lane] = i
-    }
-    const caption = captions[i]
-    caption.before = Math.min(before, neededBefore)
-    caption.need -= caption.before
-    caption.after = Math.min(caption.need, (1440 - block.to) * scale)
+
+  // Bound each caption by the next event on its own track, not by
+  // simultaneous events on the other track.
+  const next = [width, width]
+  for (let i = positions.length - 1; i >= 0; i--) {
+    const p = positions[i]
+    p.limit = Math.min(...p.tracks.map(t => next[t]))
+    // A deadline at the end of a busy day cannot use space to its
+    // right. Keep its left gap clear of earlier, less constrained labels.
+    const reserve = p.marker && p.limit - p.from < 48 ? 140 : 0
+    for (const track of p.tracks) next[track] = p.from - 5 - reserve
   }
-  return captions
+
+  const last = [0, 0]
+  return positions.map(({ from, to, tracks, marker, limit }) => {
+    const availableLeft = from - Math.max(...tracks.map(t => last[t]))
+    const availableRight = Math.max(to, limit) - from
+    const flip = marker && availableRight < 96 && availableLeft > availableRight
+    const before = flip ? Math.min(140, availableLeft) : 0
+    const after = marker && !flip ? Math.max(0, Math.min(140, availableRight) - (to - from)) : 0
+    for (const track of tracks) last[track] = to + after + 5
+    return { before, after, anchor: marker ? (flip ? 'end' : 'start') : undefined }
+  })
 }
 
 // Reuse a lane as soon as an event ends. A chain of pairwise overlaps is not
@@ -97,5 +96,16 @@ export function timelineLayout(events: Event[], date: Date, selected?: string) {
   }
   if (cluster.length) place()
   for (const run of overflow) run.ids = slots.filter(s => s.from < run.to && s.to > run.from).map(s => s.event.id)
-  return { blocks, overflow }
+  return { blocks, overflow, slots }
+}
+
+// Narrow displays keep a separate proportional time strip. Below it,
+// use readable, chronological labels and keep a search result in view.
+export function compactDay(slots: Slot[], width: number, selected?: string) {
+  const count = Math.max(1, Math.floor((width - 4) / 96))
+  if (slots.length <= count) return slots
+  const visible = Math.max(1, Math.floor((width - 48) / 94))
+  const chosen = slots.findIndex(slot => slot.event.id === selected)
+  if (chosen < visible) return slots.slice(0, visible)
+  return [...slots.slice(0, visible - 1), slots[chosen]]
 }

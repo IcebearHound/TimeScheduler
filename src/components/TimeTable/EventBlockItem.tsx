@@ -2,6 +2,7 @@
  * 事件块 — 拖拽移动+调整大小，组emoji在右上角
  */
 import React, { useRef, useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { GripVertical, MapPin, Star } from 'lucide-react'
 import { Event } from '../../types/event'
 import useUIStore from '../../stores/uiStore'
@@ -20,9 +21,40 @@ interface EventBlockItemProps {
   continuesAfter?: boolean
 }
 
+// Only offer a preview when the layout had to omit information. Keep it
+// outside the clipped grid and out of the pointer path during a drag.
+function useEventPreview() {
+  const [anchor, setAnchor] = useState<DOMRect>()
+  const pending = useRef<number>()
+  const dismiss = React.useCallback(() => { clearTimeout(pending.current); setAnchor(undefined) }, [])
+  const show = (el: HTMLElement) => {
+    clearTimeout(pending.current)
+    pending.current = window.setTimeout(() => {
+      const omitted = [...el.querySelectorAll<HTMLElement>('.event-content .truncate, .event-clock > span:last-child')]
+        .some(item => !item.getClientRects().length || item.scrollWidth > item.clientWidth || item.scrollHeight > item.clientHeight)
+      if (omitted) setAnchor(el.getBoundingClientRect())
+    }, 300)
+  }
+  useEffect(() => () => clearTimeout(pending.current), [])
+  useEffect(() => {
+    if (!anchor) return
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') dismiss() }
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', dismiss)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', dismiss)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [anchor, dismiss])
+  return { show, dismiss, anchor }
+}
+
 export default function EventBlockItem({ event, isHighlighted, compact, continuesBefore, continuesAfter, short, tiny, narrow, date, horizontal }: EventBlockItemProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const drag = useGridDrag()
+  const { show, dismiss, anchor } = useEventPreview()
   const displayRoot = useUIStore(s => !continuesBefore || date?.toDateString() === s.currentDate.toDateString())
   const longPressTimerRef = useRef<number | null>(null)
   const longPressTriggeredRef = useRef(false)
@@ -120,7 +152,11 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
   return (
     <>
       <div ref={containerRef}
-        role="button" tabIndex={0} aria-label={`${event.name}，${timeDisplay}`} aria-pressed={selected} title={caption}
+        role="button" tabIndex={0} aria-label={`${event.name}，${timeDisplay}`} aria-pressed={selected} aria-description={location || undefined}
+        onPointerEnter={e => { if (!isMobile && e.pointerType === 'mouse' && !e.buttons) show(e.currentTarget) }}
+        onPointerLeave={dismiss}
+        onFocus={e => { if (!isMobile && e.currentTarget.matches(':focus-visible')) show(e.currentTarget) }}
+        onBlur={dismiss}
         onKeyDown={e => {
           if (e.target !== e.currentTarget) return
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedEvent(event.id); setIsEventPanelOpen(true) }
@@ -131,7 +167,7 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
           e.dataTransfer.effectAllowed = 'move'
           e.dataTransfer.setData('text/plain', event.id)
         }}
-        onPointerDown={e => { handleTouchStart(e); if (!(e.target as HTMLElement).closest('.touch-resize-handle, button')) startMove(e) }}
+        onPointerDown={e => { dismiss(); handleTouchStart(e); if (!(e.target as HTMLElement).closest('.touch-resize-handle, button')) startMove(e) }}
         onPointerMove={handleTouchMove}
         onPointerUp={clearLongPress}
         onPointerCancel={clearLongPress}
@@ -163,7 +199,7 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
                 !horizontal && eventType?.emoji && <span aria-hidden="true" className="event-type-mark">{eventType.emoji}</span>}
               <span className="truncate">{event.name}</span>
             </div>
-            <div className="event-clock truncate"><span>{st}</span><span>{timeDisplay.slice(st.length)}</span></div>
+            <div className="event-clock truncate"><span>{st}</span><span>{isMultiDay ? timeDisplay.slice(st.length) : <><span className="time-dash">–</span>{et}</>}</span></div>
             {location && <div className="event-location"><MapPin size={12} aria-hidden="true" /><span className="truncate">{location}</span></div>}
           </div>
         </div>
@@ -184,6 +220,15 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
         )}
 
       </div>
+      {anchor && !contextMenu && createPortal(
+        <div className="calendar-quick-look" aria-hidden="true" style={{
+          ...appearance, left: Math.max(12, Math.min(innerWidth - 264, anchor.left + anchor.width / 2 - 126)),
+          ...(anchor.top > 170 ? { bottom: innerHeight - anchor.top + 7 } : { top: Math.min(innerHeight - 164, anchor.bottom + 7) }),
+        }}>
+          <strong>{event.name}</strong>
+          <div>{timeDisplay}</div>
+          {location && <div className="event-location"><MapPin size={13} /><span className="truncate">{location}</span></div>}
+        </div>, document.body)}
       {contextMenu && <EventContextMenu event={event} position={contextMenu} anchorRef={containerRef as React.RefObject<HTMLElement>} onClose={() => setContextMenu(null)} onEdit={() => {
         useUIStore.getState().setSelectedEvent(event.id)
         useUIStore.getState().setIsEventPanelOpen(true)

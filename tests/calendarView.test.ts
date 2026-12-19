@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { Event, EventGroup } from '../src/types/event'
 import { calendarDays, calendarRange, eventsInView, pageDate } from '../src/utils/calendarView'
 import { getConflictingEvents } from '../src/utils/eventUtils'
-import { needsEarlyHours, rowCaptions, timelineLayout } from '../src/utils/timelineLayout'
+import { compactDay, needsEarlyHours, rowCaptions, timelineLayout } from '../src/utils/timelineLayout'
 import { formatDate } from '../src/utils/dateUtils'
 
 const date = (day: string, time = '00:00') => new Date(`${day}T${time}`)
@@ -87,6 +87,28 @@ test('horizontal captions respect the viewport and never cover another time span
     assert.ok(captions.at(-1)!.before > 30, 'A short late event has room for a readable label')
   }
 })
+test('horizontal classes keep their exact bounds while late deadlines get a label on the left', () => {
+  const at = (time: string) => date('2026-11-18', time)
+  const { blocks } = timelineLayout([
+    event('lab', at('19:00'), at('21:00')), event('submit', at('23:29'), at('23:30')),
+  ], at('00:00'))
+  const [lab, submit] = rowCaptions(blocks, 980, 6)
+  assert.deepEqual([lab.before, lab.after, lab.anchor], [0, 0, undefined])
+  assert.equal(submit.anchor, 'end')
+  assert.ok(submit.before >= 120)
+  assert.equal(submit.after, 0)
+})
+
+test('compact day keeps events in order and exposes a selected result even in a crowded slot', () => {
+  const at = (time: string) => date('2026-11-18', time)
+  const entries = ['a', 'b', 'c', 'd', 'e'].map(id => event(id, at('11:00'), at('12:00')))
+  const { slots } = timelineLayout(entries, at('00:00'))
+  assert.deepEqual(compactDay(slots, 334).map(s => s.event.id), ['a', 'b', 'c'])
+  assert.deepEqual(compactDay(slots, 334, 'e').map(s => s.event.id), ['a', 'b', 'e'])
+  assert.deepEqual(compactDay(slots, 264, 'd').map(s => s.event.id), ['a', 'd'])
+  assert.deepEqual(compactDay(slots, 540), slots)
+})
+
 test('agenda pagination and clipping agree with the displayed day count', () => {
   const dateInView = date('2026-12-30')
   assert.equal(formatDate(pageDate(dateInView, 'agenda', 3, 1)), '2027-01-02')
