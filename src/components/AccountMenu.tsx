@@ -6,7 +6,7 @@ import useToolbarPopup from './useToolbarPopup'
 
 export default function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   const login = useCloudSyncStore(s => s.login)
-  const message = useCloudSyncStore(s => s.message)
+  const message = useCloudSyncStore(s => s.message) || '日程仅保存在此设备'
   const popup = useToolbarPopup()
   return <div ref={popup.root} className="relative">
     <button aria-label="用户" title="账号与设置" className={mobile ? 'mobile-icon-button' : 'header-account'} {...popup.triggerProps}>

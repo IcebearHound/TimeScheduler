@@ -30,6 +30,30 @@ test('auto sync merges different fields but asks about competing changes to the 
   assert.throws(() => mergeArchives(base, left, right), SyncConflict)
 })
 
+test('a second device adopts remote group order and selection without writing its old order back', () => {
+  const base = projectActions(initial, [add('测试')], () => 'e1')
+  base.groups.push({ ...base.groups[0], id: 'other', name: '自习', eventIds: [] })
+  base.groupOrder.push('other')
+  const remote = { ...base, groupOrder: ['other', 'default'], activeGroupId: 'other' }
+  assert.deepEqual(mergeArchives(base, structuredClone(base), remote), remote)
+  const local = projectActions(base, [add('在另一台设备添加')], () => 'e2')
+  const merged = mergeArchives(base, local, remote)
+  assert.deepEqual(merged.groupOrder, remote.groupOrder)
+  assert.equal(merged.activeGroupId, 'other')
+  assert.equal(merged.events.length, 2)
+})
+
+test('first sync does not discard custom types or a changed semester on a device without events', () => {
+  const local = structuredClone(initial)
+  local.eventTypes.push({ id: 'custom', name: '社团', emoji: '🎵', category: 'custom', color: '#567890' })
+  const remote = projectActions(initial, [add('已上传')], () => 'e1')
+  const result = mergeArchives(undefined, local, remote)
+  assert.ok(result.eventTypes.some(type => type.id === 'custom'))
+  assert.equal(result.events[0].name, '已上传')
+  local.semesterStartDate = '2027-03-01T00:00:00.000Z'
+  assert.throws(() => mergeArchives(undefined, local, remote), SyncConflict)
+})
+
 const env: Env = { APP_URL: 'https://planner.example/TimeScheduler/', AUTH_STATE_SECRET: 'synthetic-state-secret-at-least-32-chars', GITHUB_CLIENT_ID: 'synthetic-github-id', GITHUB_CLIENT_SECRET: 'synthetic-github-secret', GITEE_CLIENT_ID: 'synthetic-gitee-id', GITEE_CLIENT_SECRET: 'synthetic-gitee-secret' }
 const request = (path: string, body: unknown, origin = 'https://planner.example', token?: string) => new Request(`https://auth.example${path}`, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })
 for (const provider of ['github', 'gitee'] as const) test(`${provider} hosted OAuth binds callback to browser verifier, rejects forged state and never redirects tokens`, async t => {

@@ -118,14 +118,23 @@ try {
   const stale = await client.callTool({ name: 'apply_actions', arguments: { revision: read.revision, actions } }); assert.equal(stale.isError, true)
   await page.screenshot({ path: join(output, 'integrations-desktop.png') })
   await page.getByRole('button', { name: '收起详情面板' }).click()
-  for (const name of ['GitHub', 'Gitee']) {
+  const checkCloudMenu = async mobile => {
     await page.getByRole('button', { name: '用户', exact: true }).click()
-    if (name === 'GitHub') await page.screenshot({ path: join(output, 'user-menu-desktop.png') })
-    await page.getByRole('button', { name: `${name} 登录与同步`, exact: true }).click()
-    await page.getByRole('heading', { name: '登录账号，日程随身同步' }).waitFor()
+    if (!mobile) await page.screenshot({ path: join(output, 'user-menu-desktop.png') })
+    const direct = page.getByRole('button', { name: '云同步', exact: true })
+    if (await direct.count()) {
+      await direct.click()
+      await page.getByLabel('GitHub 令牌').waitFor()
+    } else {
+      await page.getByRole('button', { name: 'GitHub 登录与同步', exact: true }).click()
+      await page.getByRole('heading', { name: '登录账号，日程随身同步' }).waitFor()
+    }
     assert.equal(await page.getByRole('dialog').getByText(/npm|配对码|Client Secret|本地加密口令/).count(), 0)
-    await page.getByRole('button', { name: '关闭工作台' }).click()
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await page.screenshot({ path: join(output, `cloud-account-${mobile ? 'mobile' : 'desktop'}.png`) })
+    await page.getByRole('button', { name: '关闭云同步' }).click()
   }
+  await checkCloudMenu(false)
   await page.getByRole('button', { name: '今天', exact: true }).click()
   await page.getByRole('button', { name: '竖版', exact: true }).click()
   await page.locator('[aria-label="上方未完整显示的事件"]').first().waitFor()
@@ -139,14 +148,7 @@ try {
   await page.screenshot({ path: join(output, 'calendar-offscreen-desktop.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
-  for (const name of ['GitHub', 'Gitee']) {
-    await page.getByRole('button', { name: '用户', exact: true }).click()
-    await page.getByRole('button', { name: `${name} 登录与同步`, exact: true }).click()
-    await page.getByRole('heading', { name: '登录账号，日程随身同步' }).waitFor()
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-    await page.screenshot({ path: join(output, `${name.toLowerCase()}-account-mobile.png`) })
-    await page.getByRole('button', { name: '关闭工作台' }).click()
-  }
+  await checkCloudMenu(true)
   await page.getByRole('button', { name: '待办', exact: true }).click()
   await page.getByRole('dialog').waitFor()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
@@ -164,7 +166,7 @@ try {
   assert.ok(!encrypted.includes('synthetic-ai-test-key'))
   assert.ok(!encrypted.includes('synthetic-gitee-secret'))
   assert.deepEqual(errors, [])
-  console.log('PASS: desktop/mobile user-menu GitHub/Gitee entry points, task creation/edit/import, AI preview/apply, edge summaries, pairing/CORS, encrypted vault, real MCP read/write/conflict, persistence')
+  console.log('PASS: desktop/mobile cloud entry points, task creation/edit/import, AI preview/apply, edge summaries, pairing/CORS, encrypted vault, real MCP read/write/conflict, persistence')
 } catch (error) {
   if (browser) { const page = browser.contexts()[0]?.pages()[0]; if (page) { await page.screenshot({ path: join(output, 'workspace-failure.png') }); console.error((await page.locator('body').innerText()).slice(-5000)) } }
   throw error

@@ -11,9 +11,9 @@
 
 **专为大学生设计的时间规划工具，管理你的课程、实验、考试、Deadline等活动。支持Todo功能、支持设置提醒、支持事件链/组并按高级规则批量创建事件等。支持课程表无缝导入（山东大学）**
 
-新增：日历上下边缘事件摘要、课程作业/实验灯珠工作台、AI API 与 MCP 存档操作、GitHub/Gitee 私有仓库自动同步。手机用户直接在右上角用户栏登录，无需安装软件或运行命令。部署者需一次性开通 [轻量授权服务](docs/WEB_ACCOUNT_SYNC.md)；课程任务和 AI/MCP 见 [功能指南](docs/LOCAL_INTEGRATIONS.md)。
+支持日历上下边缘事件摘要、课程作业/实验灯珠工作台、AI API 与 MCP 存档操作，以及[私有仓库云同步](docs/WEB_ACCOUNT_SYNC.md)。静态网站即可直连 GitHub，无需部署服务。课程任务和 AI/MCP 见 [功能指南](docs/LOCAL_INTEGRATIONS.md)。
 
-第一次配置 GitHub 登录？按 [从零创建 OAuth App 并部署授权服务](docs/GITHUB_LOGIN_SETUP.md) 操作，全程可在网页完成。
+部署者如需额外提供一键登录，可按 [OAuth 授权服务配置指南](docs/GITHUB_LOGIN_SETUP.md) 操作。
 
 <p align="center">
   <a href="https://icebearhound.github.io/TimeScheduler/">
@@ -112,7 +112,7 @@
 
 ### 直接使用
 
-打开 [在线网站](https://icebearhound.github.io/TimeScheduler/) 即可编辑和本地保存日程。网站开通授权服务后，在右上角 **用户** 选择 GitHub 或 Gitee，登录授权即可自动同步与跨设备恢复。未开通时页面会明确提示，仍可正常编辑与导出备份。
+打开 [在线网站](https://icebearhound.github.io/TimeScheduler/) 即可编辑和本地保存日程。要在手机和电脑间同步，打开 **用户 → 云同步**，按提示创建 GitHub 私有仓库，为该仓库生成细粒度令牌，点 **检查连接** 核对账号和日程数量，再点 **开启云同步**。在另一台设备上连接同一个仓库即可恢复。也可从 **设置 → 同步与订阅 → 云同步** 进入。
 
 ### 日程工作台与数据保护
 
@@ -233,7 +233,7 @@ tests/、scripts/                # 业务测试与浏览器回归
 | `timelineLayout` | 多日时间表的横版／竖版偏好，仅保存在当前浏览器 |
 | `time-scheduler-preferences-v1` | 事件组图标、待办时间范围等显示偏好 |
 
-> 在右上角用户栏登录 GitHub / Gitee 后，修改自动同步到个人私有仓库并回读核验，离线修改联网后补传。登录令牌仅在当前浏览器 IndexedDB 中加密持久化，不进入日程存档。详见 [账号同步与部署指南](docs/WEB_ACCOUNT_SYNC.md)。也可导出 `.events` 文件备份。
+> 开启云同步后，修改自动同步到个人私有仓库并回读核验，离线修改联网后补传。令牌仅在当前浏览器 IndexedDB 中加密持久化，不进入日程存档。仓库协作者可读取存档及其历史版本。详见 [账号同步与部署指南](docs/WEB_ACCOUNT_SYNC.md)。也可导出 `.events` 文件备份。
 
 ---
 
@@ -312,14 +312,14 @@ tests/、scripts/                # 业务测试与浏览器回归
 
 | 限制 | 计划解决方案 |
 |------|-------------|
-| 不同浏览器的本地数据独立 | 授权服务开通后，登录同一个 GitHub/Gitee 账号自动同步与恢复 |
+| 不同浏览器的本地数据独立 | 在各设备上连接同一个私有仓库，自动同步与恢复 |
 | 超大数据量时性能下降 | 虚拟化滚动 |
 
 ---
 
 ## 🚧 路线图
 
-- [x] GitHub/Gitee 自动同步（部署者需配置 OAuth 授权服务）
+- [x] GitHub 私有仓库直连；可选 GitHub/Gitee OAuth 登录同步
 - [ ] 日历分享功能
 - [ ] 学习统计与分析仪表盘
 - [ ] 搜索功能增强（全文搜索、正则匹配）

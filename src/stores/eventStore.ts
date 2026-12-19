@@ -11,6 +11,7 @@ import { executeCreateRule, executeModifyRule } from '../utils/batchRuleUtils'
 import useEventGroupStore from './eventGroupStore'
 import { debugLog } from '../utils/debugStore'
 import { ensureDefaultTaskTypes, migrateLegacyReports, migrateReportNumberAnchors } from '../utils/defaultTaskTypes'
+import { initialEventTypes, initialSemesterStart } from '../utils/archiveDefaults'
 import { completionProperties, courseTaskKind } from '../utils/courseTasks'
 
 interface HistoryEntry {
@@ -150,7 +151,7 @@ const useEventStore = create<EventStore>()(
     events: new Map(),
     eventChains: new Map(),
     eventTypes: new Map(),
-    semesterStartDate: new Date(2026, 7, 31),
+    semesterStartDate: initialSemesterStart(),
 
     clipboardEvent: null,
     clipboardAction: null,
@@ -779,7 +780,7 @@ const useEventStore = create<EventStore>()(
           events: new Map(taskEvents.map(e => [e.id, e])),
           eventChains: new Map(migrateReportNumberAnchors<Event, EventChain>(taskEvents, taskTypes, (p.eventChains || []).map(deserChain).map(([, c]: [string, EventChain]) => c)).map(c => [c.id, c])),
           eventTypes: new Map(taskTypes.map(t => [t.id, t])),
-          semesterStartDate: p.semesterStartDate ? new Date(p.semesterStartDate) : new Date(2026, 7, 31),
+          semesterStartDate: p.semesterStartDate ? new Date(p.semesterStartDate) : initialSemesterStart(),
         })
         get().save()
       } catch {
@@ -789,12 +790,7 @@ const useEventStore = create<EventStore>()(
     },
 
     loadDefaultData: () => {
-      const defaultTypes = [
-        { id: 'type-course', name: '课程', emoji: '📚', category: 'course' as const, color: '#3B82F6', propertyFields: [{ name: '地点', icon: 'MapPin' }, { name: '授课老师', icon: 'User' }, { name: '课序号', icon: 'BookOpen' }] },
-        { id: 'type-exam', name: '考试', emoji: '📝', category: 'exam' as const, color: '#EF4444', propertyFields: [{ name: '地点', icon: 'MapPin' }, { name: '考试形式', icon: 'BookOpen' }, { name: '监考老师', icon: 'User' }] },
-        { id: 'type-lab', name: '实验', emoji: '🔬', category: 'lab' as const, color: '#10B981', propertyFields: [{ name: '地点', icon: 'MapPin' }, { name: '实验指导老师', icon: 'User' }, { name: '实验内容', icon: 'BookOpen' }] },
-      ]
-      set({ eventTypes: new Map(ensureDefaultTaskTypes(defaultTypes).map(t => [t.id, t])) })
+      set({ eventTypes: new Map(initialEventTypes().map(t => [t.id, t])) })
       get().save()
     },
 

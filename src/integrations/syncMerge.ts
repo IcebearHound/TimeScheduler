@@ -1,4 +1,5 @@
 import { Snapshot, validateSnapshot } from './contracts'
+import { initialEventTypes, initialSemesterStart } from '../utils/archiveDefaults'
 
 export function stableJSON(value: unknown): string {
   return JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map(k => [k, item[k]])) : item)
@@ -26,11 +27,25 @@ function mergeValue(base: any, local: any, remote: any, path: string): any {
   const readable = path.split('.').map(part => fields[part] || part).join(' · ')
   throw new SyncConflict(`同时修改了${readable}`)
 }
+// Having no events doesn't imply an empty archive: users may have customized the
+// semester or their types before connecting. Never discard those on first sync.
+function canReplaceEmpty(empty: Snapshot, source: Snapshot) {
+  if (empty.events.length || empty.eventChains.length || empty.groups.length > 1) return false
+  const group = empty.groups[0]
+  if (group && (group.name !== '默认事件组' || group.emoji !== '📁' || group.description || group.includeInTodo !== undefined)) return false
+  if (empty.semesterStartDate !== source.semesterStartDate && empty.semesterStartDate !== initialSemesterStart().toISOString()) return false
+  if (same(empty.eventTypes, initialEventTypes())) return true
+  const types = new Map(source.eventTypes.map(t => [t.id, t]))
+  return empty.eventTypes.every(t => same(t, types.get(t.id)))
+}
 export function mergeArchives(base: Snapshot | undefined, local: Snapshot, remote: Snapshot): Snapshot {
   if (sameArchive(local, remote)) return local
+  // A one-sided edit includes list order. Don't re-sort or push stale group selections back.
+  if (base && sameArchive(base, local)) return remote
+  if (base && sameArchive(base, remote)) return local
   // A fresh installation should recover the existing account archive without keeping an empty default group.
-  if (!base && !local.events.length && !local.eventChains.length && local.groups.every(g => g.name === '默认事件组')) return remote
-  if (!base && !remote.events.length && !remote.eventChains.length && remote.groups.every(g => g.name === '默认事件组')) return local
+  if (!base && canReplaceEmpty(local, remote)) return remote
+  if (!base && canReplaceEmpty(remote, local)) return local
   const result = structuredClone(local)
   for (const collection of ['events', 'eventChains', 'eventTypes', 'groups'] as const) {
     const b = new Map((base?.[collection] || []).map(v => [v.id, v])), l = new Map(local[collection].map(v => [v.id, v])), r = new Map(remote[collection].map(v => [v.id, v]))
@@ -44,7 +59,9 @@ export function mergeArchives(base: Snapshot | undefined, local: Snapshot, remot
   result.semesterStartDate = mergeValue(base?.semesterStartDate, local.semesterStartDate, remote.semesterStartDate, '学期开始日期')
   const eventIds = new Set(result.events.map(e => e.id)), chainIds = new Set(result.eventChains.map(c => c.id)), groupIds = new Set(result.groups.map(g => g.id))
   result.groups = result.groups.map(g => ({ ...g, eventIds: g.eventIds.filter(id => eventIds.has(id)), eventChainIds: g.eventChainIds.filter(id => chainIds.has(id)) }))
-  result.groupOrder = [...new Set([...local.groupOrder, ...remote.groupOrder])].filter(id => groupIds.has(id))
-  result.activeGroupId = groupIds.has(local.activeGroupId) ? local.activeGroupId : result.groupOrder[0] || ''
+  const order = base && same(base.groupOrder, local.groupOrder) ? remote.groupOrder : [...local.groupOrder, ...remote.groupOrder]
+  result.groupOrder = [...new Set(order)].filter(id => groupIds.has(id))
+  const active = base?.activeGroupId === local.activeGroupId ? remote.activeGroupId : local.activeGroupId
+  result.activeGroupId = groupIds.has(active) ? active : result.groupOrder[0] || ''
   try { return validateSnapshot(result) } catch { throw new SyncConflict('事件或事件链在另一台设备被修改或删除，需要选择保留的存档') }
 }

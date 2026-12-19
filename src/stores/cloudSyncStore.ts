@@ -6,10 +6,11 @@ export type CloudStatus = 'signed-out' | 'connecting' | 'syncing' | 'synced' | '
 const useCloudSyncStore = create<{
   status: CloudStatus
   provider?: AccountProvider
+  direct?: boolean
   login?: string
   message: string
   lastSynced?: number
   repositoryUrl?: string
   conflict?: { remote: Snapshot; message: string }
-}>(() => ({ status: 'signed-out', message: '登录后自动同步到你的私有仓库' }))
+}>(() => ({ status: 'signed-out', message: '' }))
 export default useCloudSyncStore
