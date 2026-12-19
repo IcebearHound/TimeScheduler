@@ -2,13 +2,35 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { generateKeyPair, SignJWT } from 'jose'
 import { AccountStorage } from '../worker/cloudStorage'
-import { digest, randomToken, startFlow, verifyOpenAI } from '../worker/cloudIdentity'
+import { digest, randomToken, startFlow, verifyIdentity, verifyOpenAI } from '../worker/cloudIdentity'
 import { cloudDatabase } from './cloudDatabase'
 
 const config = { CF_LOGIN_CLIENT_ID: 'testCF', OPENAI_CLIENT_ID: 'testOpenAI' }
 const origin = 'https://sync.example'
 const person = { subject: 'user01', label: 'same@example.test' }
 const encode = (value: string) => new TextEncoder().encode(JSON.stringify({ value }))
+
+test('Cloudflare login uses Workers-compatible fetch and rejects redirects at both identity endpoints', async t => {
+  const { flow } = await startFlow(config, 'cloudflare', origin, randomToken())
+  const calls: Request[] = []
+  let redirectAt = 1
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const req = new Request(url, init)
+    calls.push(req)
+    if (calls.length === redirectAt) return Response.redirect('https://untrusted.example', 307)
+    return Response.json({ access_token: 'simulated-token' })
+  })
+  await assert.rejects(verifyIdentity(config, flow, 'simulated-code'), /交换授权码/)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].redirect, 'manual')
+  assert.equal(calls[0].headers.get('content-type'), 'application/x-www-form-urlencoded')
+  calls.length = 0
+  redirectAt = 2
+  await assert.rejects(verifyIdentity(config, flow, 'simulated-code'), /读取账号资料/)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].redirect, 'manual')
+  assert.equal(calls[1].url, 'https://api.cloudflare.com/client/v4/user')
+})
 
 test('OIDC checks the signature, nonce, client and issuer; login states and tickets are single-use', async () => {
   const db = new AccountStorage(cloudDatabase())

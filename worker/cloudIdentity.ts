@@ -78,16 +78,25 @@ export async function verifyIdentity(env: IdentityConfig, flow: Flow, code: stri
     grant_type: 'authorization_code', code, client_id: flow.client, redirect_uri: flow.redirect, code_verifier: flow.verifier,
   })
   if (config.secret) body.set('client_secret', config.secret)
-  const options = { redirect: 'error', signal: AbortSignal.timeout(15000) } as const
+  // With this Worker's compatibility date, redirect: 'error' throws before fetch.
+  // Never forward the code or bearer token: reject every 3xx via response.ok.
+  const options = { redirect: 'manual', signal: AbortSignal.timeout(15000) } as const
+  const platform = flow.provider === 'cloudflare' ? 'Cloudflare' : 'ChatGPT'
+  let step = '交换授权码'
   try {
-    const response = await fetch(config.token, { ...options, method: 'POST', body, headers: { Accept: 'application/json' } })
+    const response = await fetch(config.token, {
+      ...options, method: 'POST', body,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    })
     if (!response.ok) throw Error()
     const result = await response.json() as { access_token?: string; id_token?: string }
     if (flow.provider === 'chatgpt') {
       if (!result.id_token) throw Error()
+      step = '验证登录身份'
       return await verifyOpenAI(result.id_token, flow)
     }
     if (!result.access_token) throw Error()
+    step = '读取账号资料'
     const user = await fetch('https://api.cloudflare.com/client/v4/user', {
       ...options, headers: { Authorization: 'Bearer ' + result.access_token, Accept: 'application/json' },
     })
@@ -96,6 +105,6 @@ export async function verifyIdentity(env: IdentityConfig, flow: Flow, code: stri
     if (!data.success || typeof data.result?.id !== 'string' || !data.result.id) throw Error()
     return { subject: data.result.id, label: data.result.email || 'Cloudflare · ' + data.result.id.slice(-6) }
   } catch {
-    throw new CloudError('无法验证平台身份，请检查应用权限或重新登录', 401)
+    throw new CloudError(platform + ' 登录失败：无法' + step + '，请重新登录或检查应用权限', 401)
   }
 }
