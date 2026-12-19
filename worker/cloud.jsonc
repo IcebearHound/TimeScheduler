@@ -1,0 +1,12 @@
+{
+  "name": "time-scheduler-cloud",
+  "main": "cloud.ts",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "keep_vars": true,
+  "vars": { "APP_URL": "https://icebearhound.github.io/TimeScheduler/" },
+  "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "CloudAccounts" }] },
+  "migrations": [{ "tag": "accounts-v1", "new_sqlite_classes": ["CloudAccounts"] }]
+}

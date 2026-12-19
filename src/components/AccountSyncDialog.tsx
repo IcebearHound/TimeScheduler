@@ -1,11 +1,19 @@
 import { Cloud, X } from 'lucide-react'
 import useAccountDialogStore from '../stores/accountDialogStore'
+import { cancelReview } from '../integrations/autoSync'
+import useCloudSyncStore from '../stores/cloudSyncStore'
 import CloudAccountPanel from './CloudAccountPanel'
 import ModalShell from './ModalShell'
 
 export default function AccountSyncDialog() {
   const provider = useAccountDialogStore(s => s.provider)
-  const close = useAccountDialogStore(s => s.close)
+  const close = () => {
+    if (useCloudSyncStore.getState().review) {
+      void cancelReview()
+      if (useCloudSyncStore.getState().review) return
+    }
+    useAccountDialogStore.getState().close()
+  }
   const title = '云同步'
   if (!provider) return null
   return <ModalShell title={title} closeLabel="关闭云同步" onClose={close} className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/40 p-2 backdrop-blur-sm sm:p-6">

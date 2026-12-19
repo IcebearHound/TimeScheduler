@@ -11,7 +11,7 @@
 
 **专为大学生设计的时间规划工具，管理你的课程、实验、考试、Deadline等活动。支持Todo功能、支持设置提醒、支持事件链/组并按高级规则批量创建事件等。支持课程表无缝导入（山东大学）**
 
-支持日历上下边缘事件摘要、课程作业/实验灯珠工作台、AI API 与 MCP 存档操作，以及[私有仓库云同步](docs/WEB_ACCOUNT_SYNC.md)。静态网站即可直连 GitHub，无需部署服务。课程任务和 AI/MCP 见 [功能指南](docs/LOCAL_INTEGRATIONS.md)。
+支持日历上下边缘事件摘要、课程作业/实验灯珠工作台、AI API 与 MCP 存档操作，以及[跨设备云同步](docs/WEB_ACCOUNT_SYNC.md)。可用 [Cloudflare 或 ChatGPT 登录并合并账号](docs/CLOUD_ACCOUNTS.md)，也可在纯静态网站直连 GitHub 私有仓库。课程任务和 AI/MCP 见 [功能指南](docs/LOCAL_INTEGRATIONS.md)。
 
 部署者如需额外提供一键登录，可按 [OAuth 授权服务配置指南](docs/GITHUB_LOGIN_SETUP.md) 操作。
 
@@ -112,7 +112,10 @@
 
 ### 直接使用
 
-打开 [在线网站](https://icebearhound.github.io/TimeScheduler/) 即可编辑和本地保存日程。要在手机和电脑间同步，打开 **用户 → 云同步**，按提示创建 GitHub 私有仓库，为该仓库生成细粒度令牌，点 **检查连接** 核对账号和日程数量，再点 **开启云同步**。在另一台设备上连接同一个仓库即可恢复。也可从 **设置 → 同步与订阅 → 云同步** 进入。
+打开 [在线网站](https://icebearhound.github.io/TimeScheduler/) 即可编辑和本地保存日程。要在手机和电脑间同步，打开 **用户 → 云同步**，也可从 **设置 → 同步与订阅 → 云同步** 进入。
+
+- 已开通账号登录的网站：选择 Cloudflare 或 ChatGPT，先预览再确认。两种方式都开通时，可以在登录后绑定另一账号，合并日程。
+- 也可直连 GitHub：按提示创建私有仓库，为该仓库生成细粒度令牌，点 **检查连接** 核对账号和日程数量，再点 **开启云同步**。在另一台设备上连接同一个仓库即可恢复。
 
 ### 日程工作台与数据保护
 
@@ -239,7 +242,7 @@ tests/、scripts/                # 业务测试与浏览器回归
 | `timelineLayout` | 多日时间表的横版／竖版偏好，仅保存在当前浏览器 |
 | `time-scheduler-preferences-v1` | 事件组图标、待办时间范围等显示偏好 |
 
-> 开启云同步后，修改自动同步到个人私有仓库并回读核验，离线修改联网后补传。令牌仅在当前浏览器 IndexedDB 中加密持久化，不进入日程存档。仓库协作者可读取存档及其历史版本。详见 [账号同步与部署指南](docs/WEB_ACCOUNT_SYNC.md)。也可导出 `.events` 文件备份。
+> 开启云同步后，离线修改联网后补传。Cloudflare 或 ChatGPT 登录将日程保存在网站运营者的 Cloudflare 服务中；选择私有仓库同步时，仓库协作者可读取存档及其历史版本。登录凭据不进入日程存档。详见 [账号同步与部署指南](docs/WEB_ACCOUNT_SYNC.md)。
 
 ---
 
@@ -326,6 +329,7 @@ tests/、scripts/                # 业务测试与浏览器回归
 ## 🚧 路线图
 
 - [x] GitHub 私有仓库直连；可选 GitHub/Gitee OAuth 登录同步
+- [x] Cloudflare / ChatGPT 登录、合并预览和账号绑定（需配置网站 OAuth 客户端）
 - [ ] 日历分享功能
 - [ ] 学习统计与分析仪表盘
 - [ ] 搜索功能增强（全文搜索、正则匹配）

@@ -1,8 +1,14 @@
 # 手机与电脑的日程云同步
 
-## GitHub 私有仓库直连（无需部署服务）
-
 打开 [时间规划器](https://icebearhound.github.io/TimeScheduler/)，点右上角 **用户 → 云同步**，也可以从 **设置 → 同步与订阅 → 云同步** 进入。默认只保存在本机。云同步会同步日程（包括备注、提交链接和提醒设置）、事件链、类型、分组和学期日期，不同步 AI 凭据、登录信息和界面偏好。
+
+## Cloudflare / ChatGPT 登录与绑定
+
+网站开通登录后，选择任一平台，在授权返回后核对日程，再点 **合并并开启同步**。要在两个平台间共用日程，登录后点 **绑定** 另一平台，核对双方身份和数量，再确认合并。邮箱相同也不会自动合并。绑定后用任一身份均可访问同一份存档。
+
+两种登录方式共用网站的 Cloudflare 存储，不需要 GitHub 仓库。网站运营者可读取存档。若提示登录暂未开通，可使用下面的 GitHub 直连。详见 [绑定、备份与部署](CLOUD_ACCOUNTS.md)。
+
+## GitHub 私有仓库直连（无需部署服务）
 
 1. 在自己的 GitHub 个人账号下[创建私有仓库](https://github.com/new?name=time-scheduler-private&visibility=private)，名称保留为 `time-scheduler-private`，确认 **Private**，勾选添加 README。另一台设备已建好则跳过。不要把存档放进公开网站的代码仓库。
 2. 为这台设备[创建细粒度令牌](https://github.com/settings/personal-access-tokens/new?name=TimeScheduler&contents=write)。取一个好认的名称，例如 `TimeScheduler-phone`，设置有效期。在 **Repository access → Only select repositories** 只选上面的仓库，在 **Repository permissions** 将 **Contents** 设为 **Read and write**，无需管理权限。参见 [GitHub 令牌管理](https://docs.github.com/zh/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) 与 [文件读写权限](https://docs.github.com/zh/rest/repos/contents#create-or-update-file-contents)。
@@ -29,7 +35,7 @@
 
 当前一次连接一个平台账号。退出登录保留此设备的日程；清除网站数据会清除该设备的登录状态和本地存档，之后可重新登录找回已同步的数据。
 
-## 部署者的一次性配置（仅一键登录需要）
+## GitHub / Gitee 授权服务部署
 
 首次创建请使用 [全程网页操作的 GitHub 登录创建指南](GITHUB_LOGIN_SETUP.md)：先部署空配置服务取得地址，再注册 OAuth App 并补齐凭据。
 
@@ -136,6 +142,6 @@ npm run test:cloud
 npm run test:workspace
 ```
 
-云同步端到端测试分别构建带授权服务和纯静态两个版本。前者执行实际 Worker 代码和浏览器 OAuth 跳转；后者用浏览器拦截模拟 GitHub API，验证拒绝公开仓库、只读预览、上传回读、跨设备恢复、离线补传、令牌更新及退出。测试不依赖 4318 本机服务，不创建真实远端仓库。
+云同步端到端测试分别构建 GitHub/Gitee 授权、纯静态直连、Cloudflare/ChatGPT 账号同步三个版本。覆盖 OAuth 跳转、拒绝公开仓库、只读预览、上传回读、跨设备恢复、离线补传、令牌更新、账号合并与退出。测试执行实际 Worker 代码，用本地 SQLite 和模拟平台响应，不创建真实远端仓库。
 
 部署前可用 `npx wrangler@4 deploy --dry-run --outdir test-results/worker --config worker/wrangler.jsonc` 校验 Worker 的实际打包结果；此命令不会发布服务。

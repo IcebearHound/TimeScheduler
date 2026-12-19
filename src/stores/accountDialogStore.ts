@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 
-export type AccountProvider = 'github' | 'gitee'
+export type RepositoryProvider = 'github' | 'gitee'
+export type LoginProvider = 'cloudflare' | 'chatgpt'
+export type AccountProvider = RepositoryProvider | LoginProvider
+export interface LinkedIdentity { provider: LoginProvider; label: string }
+export const providerNames = { github: 'GitHub', gitee: 'Gitee', cloudflare: 'Cloudflare', chatgpt: 'ChatGPT' }
 
 /** Dialog navigation only; credentials remain in the browser vault. */
 const useAccountDialogStore = create<{

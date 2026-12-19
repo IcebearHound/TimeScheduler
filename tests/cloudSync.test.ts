@@ -28,6 +28,11 @@ test('auto sync merges different fields but asks about competing changes to the 
   assert.equal(mergeArchives(base, left, right).events[0].properties.notes, '备注')
   right.events[0].name = '冲突的名称'
   assert.throws(() => mergeArchives(base, left, right), SyncConflict)
+  const extra = projectActions(right, [add('对方新增')], () => 'other')
+  const merged = mergeArchives(base, left, extra, 'local')
+  assert.deepEqual(merged.events.map(event => event.name), ['新名称', '对方新增'])
+  assert.equal(merged.events[0].properties.notes, '备注')
+  assert.equal(mergeArchives(undefined, left, extra, 'remote').events[0].name, '冲突的名称')
 })
 
 test('a second device adopts remote group order and selection without writing its old order back', () => {

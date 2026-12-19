@@ -1,22 +1,26 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Github, Cloud, CheckCircle, RefreshCw, WifiOff } from 'lucide-react'
 import useCloudSyncStore from '../stores/cloudSyncStore'
-import { AccountProvider } from '../stores/accountDialogStore'
+import { AccountProvider, providerNames, RepositoryProvider } from '../stores/accountDialogStore'
 import { beginCloudLogin, cloudEndpoint, cloudRequest } from '../integrations/cloudAPI'
 import { logoutCloud, resolveSyncConflict, syncNow } from '../integrations/autoSync'
 import GitHubTokenForm from './GitHubTokenForm'
+import { loginCapabilities, LoginCapabilities, managedEndpoint } from '../integrations/managedCloud'
+import { ManagedLogin, MergeReview } from './ManagedLogin'
 
-type LoginOptions = Record<AccountProvider, boolean> & { githubAuthorizationUrl?: string }
+type LoginOptions = Record<RepositoryProvider, boolean> & { githubAuthorizationUrl?: string }
 
 export default function CloudAccountPanel({ initialProvider }: { initialProvider: AccountProvider }) {
   const sync = useCloudSyncStore()
   const [available, setAvailable] = useState<LoginOptions>()
+  const [managed, setManaged] = useState<LoginCapabilities>()
+  const [unreachable, setUnreachable] = useState(false)
   const [retry, setRetry] = useState(0)
   const [renewing, setRenewing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
-    if (!cloudEndpoint || sync.direct) return
+    if (!cloudEndpoint || sync.direct || sync.identities) return
     let active = true
     setAvailable(undefined)
     void cloudRequest('/config').then(result => {
@@ -25,7 +29,14 @@ export default function CloudAccountPanel({ initialProvider }: { initialProvider
       if (active) setAvailable({ github: false, gitee: false })
     })
     return () => { active = false }
-  }, [retry, sync.direct])
+  }, [retry, sync.direct, !!sync.identities])
+  useEffect(() => {
+    if (!managedEndpoint || (sync.login && !sync.identities)) return
+    let active = true
+    setUnreachable(false)
+    void loginCapabilities().then(value => { if (active) setManaged(value) }).catch(() => { if (active) setUnreachable(true) })
+    return () => { active = false }
+  }, [retry, sync.login, !!sync.identities])
   const run = async (job: () => Promise<void>) => {
     setBusy(true)
     setError('')
@@ -33,16 +44,23 @@ export default function CloudAccountPanel({ initialProvider }: { initialProvider
     catch (e) { setError(e instanceof Error ? e.message : '操作未完成，请重试') }
     finally { setBusy(false) }
   }
-  const providers = ([initialProvider, initialProvider === 'github' ? 'gitee' : 'github'] as AccountProvider[]).filter(p => available?.[p])
+  const order: RepositoryProvider[] = initialProvider === 'gitee' ? ['gitee', 'github'] : ['github', 'gitee']
+  const providers = order.filter(p => available?.[p])
   const syncing = sync.status === 'syncing' || sync.status === 'connecting'
   const authorizationUrl = available?.githubAuthorizationUrl
-  const showLogin = !!cloudEndpoint && !sync.direct && (!sync.login || sync.status === 'error')
-  const showToken = !sync.login || (sync.direct && renewing) || (!sync.direct && sync.status === 'error')
+  const showLogin = !!cloudEndpoint && !sync.identities && !sync.direct && (!sync.login || sync.status === 'error')
+  const showToken = !sync.identities && (!sync.login || (sync.direct && renewing) || (!sync.direct && sync.status === 'error'))
+  const checking = !!managedEndpoint && !managed && !unreachable && !sync.login
+  const hasManaged = managed?.cloudflare || managed?.chatgpt
+  if (sync.review) return <>
+    <MergeReview busy={busy} run={run} />
+    {error && <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+  </>
   return <div className="space-y-5 text-sm">
     {sync.login ? <section className="space-y-4">
       <div className="rounded-xl bg-[var(--workspace-panel)] p-4">
         <p className="mb-2 flex items-center gap-2 break-all text-base font-semibold">
-          {sync.provider === 'github' ? <Github size={18} /> : <Cloud size={18} />}{sync.provider === 'github' ? 'GitHub' : 'Gitee'} · {sync.login}
+          {sync.provider === 'github' ? <Github size={18} /> : <Cloud size={18} />}{sync.provider && providerNames[sync.provider]} · {sync.login}
         </p>
         <p role="status" className="flex items-center gap-2 break-words">
           {sync.status === 'synced' ? <CheckCircle size={16} className="shrink-0 text-emerald-600" />
@@ -68,12 +86,15 @@ export default function CloudAccountPanel({ initialProvider }: { initialProvider
       </div>
     </section> : <>
       <div>
-        <h3 className="text-lg font-semibold">{cloudEndpoint ? '登录账号，日程随身同步' : '连接 GitHub 私有仓库'}</h3>
-        <p className="mt-1 leading-relaxed text-[var(--workspace-secondary)]">{cloudEndpoint ? '使用账号登录会自动创建私有仓库。' : '在另一台设备连接同一个仓库，就能找回日程。'}离线时可以继续编辑，联网后自动同步。</p>
+        <h3 className="text-lg font-semibold">{cloudEndpoint || hasManaged || checking ? '登录账号，日程随身同步' : '连接 GitHub 私有仓库'}</h3>
+        <p className="mt-1 leading-relaxed text-[var(--workspace-secondary)]">{hasManaged ? '登录后先预览日程，确认后再同步到 Cloudflare。' : cloudEndpoint ? '使用账号登录会自动创建私有仓库。' : checking ? '' : '在另一台设备连接同一个仓库，就能找回日程。'}离线时可继续编辑，联网后自动同步。</p>
       </div>
       {sync.status === 'error' && <p role="alert" className="text-rose-700 dark:text-rose-300">{sync.message}</p>}
       {sync.status === 'signed-out' && sync.message && <p role="status">{sync.message}</p>}
     </>}
+    {checking && <p role="status">正在检查账号登录方式…</p>}
+    {managedEndpoint && ((!sync.login && managed) || sync.identities) && <ManagedLogin available={managed} busy={busy} run={run} />}
+    {unreachable && (!sync.login || sync.identities) && <p>无法连接账号服务。<button className="text-[var(--workspace-accent-text)]" onClick={() => setRetry(n => n + 1)}>重试</button></p>}
     {showLogin && <section className="space-y-3">
       {providers.map(provider => {
         const Icon = provider === 'github' ? Github : Cloud
@@ -85,7 +106,7 @@ export default function CloudAccountPanel({ initialProvider }: { initialProvider
         ? <p>账号登录暂不可用，可用 GitHub 令牌直连。<button className="text-[var(--workspace-accent-text)]" onClick={() => setRetry(n => n + 1)}>重新检查登录服务</button></p>
         : <p className="text-xs leading-relaxed text-[var(--workspace-secondary)]">登录需授权访问私有仓库。登录令牌加密保存在当前浏览器。</p>}
     </section>}
-    {showToken && (showLogin && (providers.length > 0 || !available)
+    {showToken && (checking || (hasManaged && !sync.login) || (showLogin && (providers.length > 0 || !available))
       ? <details className="space-y-4"><summary className="cursor-pointer font-medium text-[var(--workspace-accent-text)]">改用 GitHub 细粒度令牌直连</summary><GitHubTokenForm /></details>
       : <GitHubTokenForm renewing={!!sync.login && sync.direct} onDone={() => setRenewing(false)} />)}
     {error && <p role="alert" className="text-rose-700 dark:text-rose-300">{error}</p>}

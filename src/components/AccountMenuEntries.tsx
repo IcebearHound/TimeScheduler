@@ -1,5 +1,6 @@
 import { Github, Cloud } from 'lucide-react'
 import { cloudEndpoint } from '../integrations/cloudAPI'
+import { managedEndpoint } from '../integrations/managedCloud'
 import useAccountDialogStore, { AccountProvider } from '../stores/accountDialogStore'
 
 export default function AccountMenuEntries({ onSelect }: { onSelect: () => void }) {
@@ -7,7 +8,7 @@ export default function AccountMenuEntries({ onSelect }: { onSelect: () => void 
     onSelect()
     useAccountDialogStore.getState().open(provider)
   }
-  if (!cloudEndpoint) return <div className="p-2">
+  if (!cloudEndpoint || managedEndpoint) return <div className="p-2">
     <button className="toolbar-entry" onClick={() => open('github')}><Cloud size={17} />云同步</button>
   </div>
   return <div className="space-y-0.5 px-4 py-3">

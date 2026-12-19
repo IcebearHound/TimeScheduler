@@ -1,15 +1,18 @@
 import useEventStore from '../stores/eventStore'
 import useEventGroupStore from '../stores/eventGroupStore'
 import useCloudSyncStore from '../stores/cloudSyncStore'
-import useAccountDialogStore from '../stores/accountDialogStore'
+import useAccountDialogStore, { LoginProvider } from '../stores/accountDialogStore'
 import usePersistenceStore from '../stores/persistenceStore'
 import { browserVault } from './browserVault'
 import { CloudAccount, CloudAPIError, checkGitHubToken, completeCloudLogin, ensureCloudRepository, readCloudArchive, refreshCloudAccount, writeCloudArchive } from './cloudAPI'
 import { captureArchive, installArchive } from './archive'
 import { mergeArchives, sameArchive, SyncConflict } from './syncMerge'
 import { Snapshot } from './contracts'
+import { exchangeManaged, readManaged, revokeManaged, saveManaged, startManagedLogin } from './managedCloud'
 
 let account: CloudAccount | undefined
+let review: Awaited<ReturnType<typeof exchangeManaged>> | undefined
+let confirming = false
 let boot: Promise<void> | undefined
 let running = false, queued = false, epoch = 0, stoppedForAuth = false
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -21,6 +24,7 @@ function withSyncLock<T>(job: () => Promise<T>) {
 async function clearLogin() {
   await browserVault.remove('account')
   await browserVault.remove('pending-login')
+  await browserVault.remove('pending-cloud')
   localStorage.removeItem(logoutPending)
 }
 // The tab may have closed after the click, before IndexedDB committed the deletion.
@@ -39,37 +43,49 @@ function edited() {
 }
 function current(version: number) { return account && epoch === version }
 function sameAccount(a: CloudAccount, b: CloudAccount) {
+  if (a.managed || b.managed) return !!a.managed && a.managed.id === b.managed?.id && a.managed.endpoint === b.managed.endpoint
   return a.provider === b.provider && a.login === b.login && a.userId === b.userId
 }
 function connected(active: CloudAccount) {
   account = active
   stoppedForAuth = false
-  state({ status: 'connecting', provider: active.provider, direct: active.direct, login: active.login, repositoryUrl: active.repositoryUrl, message: '账号已连接，正在同步…' })
+  state({ status: 'connecting', provider: active.provider, direct: active.direct, login: active.login, repositoryUrl: active.repositoryUrl,
+    identities: active.managed?.identities, loginAt: active.managed?.loginAt, message: '账号已连接，正在同步…' })
 }
 function disconnected(message: string) {
   ++epoch
   clearTimeout(timer)
   account = undefined
   stoppedForAuth = false
-  state({ provider: undefined, direct: undefined, login: undefined, repositoryUrl: undefined, status: 'signed-out', conflict: undefined, lastSynced: undefined, message })
+  review = undefined
+  state({ provider: undefined, login: undefined, direct: undefined, identities: undefined, loginAt: undefined, review: undefined,
+    repositoryUrl: undefined, status: 'signed-out', conflict: undefined, lastSynced: undefined, message })
 }
 
 export function startAutoSync(): Promise<void> {
   return boot ||= (async () => {
     const hasCallback = /(?:^#|&)ts_oauth(?:=|_error=)/.test(location.hash)
-    if (hasCallback) state({ status: 'connecting', message: '正在完成登录…' })
+    const ticket = new URLSearchParams(location.hash.slice(1)).get('ts_login')
+    if (ticket) history.replaceState(null, '', location.pathname + location.search)
+    if (hasCallback || ticket) state({ status: 'connecting', message: '正在完成登录…' })
     try {
       const saved = await withSyncLock(async () => {
-        if (hasCallback && !localStorage.getItem(logoutPending)) return completeCloudLogin()
+        if (hasCallback && !ticket && !localStorage.getItem(logoutPending)) return completeCloudLogin()
         return readAccount()
       })
       if (saved) {
         connected(saved)
         if (hasCallback) useAccountDialogStore.getState().open(saved.provider)
       }
+      if (ticket) {
+        review = await exchangeManaged(ticket, saved, captureArchive())
+        state({ status: 'review', review: review.review, message: '请确认要合并的日程' })
+        useAccountDialogStore.getState().open(review.account.provider)
+      }
     } catch (e) {
-      state({ status: 'error', message: e instanceof Error ? e.message : '登录未完成，请重试' })
-      if (hasCallback) useAccountDialogStore.getState().open()
+      const message = e instanceof Error ? e.message : '登录未完成，请重试'
+      state({ status: 'error', message, loginError: ticket ? message : undefined })
+      if (hasCallback || ticket) useAccountDialogStore.getState().open()
     }
     useEventStore.subscribe((next, prev) => { if (next.events !== prev.events || next.eventChains !== prev.eventChains || next.eventTypes !== prev.eventTypes || next.semesterStartDate !== prev.semesterStartDate) edited() })
     useEventGroupStore.subscribe((next, prev) => { if (next.groups !== prev.groups || next.groupOrder !== prev.groupOrder) edited() })
@@ -80,6 +96,62 @@ export function startAutoSync(): Promise<void> {
     setInterval(() => { if (document.visibilityState === 'visible') later(0) }, 30000)
     await syncNow()
   })()
+}
+
+export async function loginManaged(provider: LoginProvider, link = false) {
+  await startAutoSync()
+  if (review || (account && !account.managed)) throw new Error('请先完成当前同步或退出登录')
+  if (Object.keys(usePersistenceStore.getState().issues).length) throw new Error('请先处理此设备的存储问题')
+  if (link && useCloudSyncStore.getState().status !== 'synced') throw new Error('请先完成当前账号的同步')
+  await startManagedLogin(provider, link, account)
+}
+
+export async function cancelReview() {
+  if (confirming || !review) return
+  const pending = review
+  review = undefined
+  state({ review: undefined, status: account ? 'connecting' : 'signed-out', message: '本次合并已取消' })
+  if (!pending.target) void revokeManaged(pending.account).catch(() => {})
+  await syncNow()
+}
+
+type MergeBackup = { local: Snapshot; primary?: Snapshot; other?: Snapshot; savedAt: number }
+export async function readMergeBackup() {
+  const active = account?.managed
+  if (!active) return
+  const bound = active.identities.length === 2 && await browserVault.get<MergeBackup>('before-bind:' + active.id)
+  const backup = bound || await browserVault.get<MergeBackup>('before-login:' + active.id)
+  if (account?.managed?.id === active.id) return backup
+}
+
+export async function confirmReview(preference?: 'local' | 'remote') {
+  if (confirming) return
+  confirming = true
+  return withSyncLock(async () => {
+    const pending = review
+    if (!pending) throw new Error('请重新登录')
+    const stored = await readAccount()
+    if (account ? !stored || stored.accessToken !== account.accessToken : !!stored) throw new Error('其他页面已切换登录状态，请刷新')
+    if (Object.keys(usePersistenceStore.getState().issues).length || !sameArchive(pending.local, captureArchive())) throw new Error('本机存档已变化，请取消并重试')
+    const candidate = pending.combine(preference)
+    const primary = pending.source.snapshot
+    const backup: MergeBackup = {
+      local: pending.local, primary: primary && !sameArchive(pending.local, primary) ? primary : undefined,
+      other: pending.target?.snapshot, savedAt: Date.now(),
+    }
+    await browserVault.set((pending.target ? 'before-bind:' : 'before-login:') + pending.source.account, backup)
+    await pending.apply(candidate)
+    review = undefined
+    ++epoch
+    connected(pending.account)
+    state({ review: undefined, conflict: undefined, loginError: undefined })
+    try {
+      await browserVault.set('account', pending.account)
+      await commitSynced(epoch, pending.local, candidate)
+    } catch {
+      state({ status: 'error', message: '云端已保存，本机未能完成更新，请导出备份并检查存储空间' })
+    }
+  }).finally(() => { confirming = false })
 }
 
 // A read-only preview precedes any credential storage, archive upload or local merge.
@@ -107,7 +179,7 @@ export async function prepareGitHubSync(input: string) {
   }
 }
 
-async function commitSynced(version: number, before: Snapshot, remote: Snapshot, url: string) {
+async function commitSynced(version: number, before: Snapshot, remote: Snapshot, url?: string) {
   if (!current(version)) return
   const latest = captureArchive()
   let merged: Snapshot
@@ -118,7 +190,8 @@ async function commitSynced(version: number, before: Snapshot, remote: Snapshot,
   await browserVault.set('account', account)
   if (!current(version)) return
   if (!sameArchive(captureArchive(), remote)) { state({ status: 'syncing', message: '此设备有新更改，正在继续同步…' }); later(100); return }
-  state({ status: 'synced', lastSynced: Date.now(), repositoryUrl: url, message: '所有更改已同步', conflict: undefined })
+  state({ status: 'synced', lastSynced: Date.now(), repositoryUrl: url, identities: account!.managed?.identities,
+    message: '所有更改已同步', conflict: undefined })
 }
 
 async function syncOnce() {
@@ -131,21 +204,31 @@ async function syncOnce() {
   const version = epoch, active = account
   state({ status: 'syncing', message: '正在同步…' })
   try {
-    await refreshCloudAccount(active)
-    if (!current(version)) return
-    const repo = await ensureCloudRepository(active), remote = await readCloudArchive(active, repo)
+    let remote: Snapshot | undefined, url: string | undefined, save: (snapshot: Snapshot) => Promise<unknown>
+    if (active.managed) {
+      const profile = await readManaged(active)
+      remote = profile.snapshot
+      save = snapshot => saveManaged(active, profile.revision, snapshot)
+    } else {
+      await refreshCloudAccount(active)
+      if (!current(version)) return
+      const repo = await ensureCloudRepository(active), file = await readCloudArchive(active, repo)
+      remote = file?.snapshot
+      url = repo.url
+      save = snapshot => writeCloudArchive(active, repo, snapshot, file?.sha)
+    }
     if (!current(version)) return
     const local = captureArchive()
-    if (!remote && active.base) throw new Error('云端存档被删除，已保留此设备的数据。请恢复仓库中的存档后重试')
+    if (!remote && active.base) throw new Error('云端存档被删除，已保留此设备的数据。请恢复存档后重试')
     let candidate: Snapshot
-    try { candidate = remote ? mergeArchives(active.base, local, remote.snapshot) : local }
+    try { candidate = remote ? mergeArchives(active.base, local, remote) : local }
     catch (error) {
       if (!(error instanceof SyncConflict) || !remote) throw error
-      state({ status: 'conflict', conflict: { remote: remote.snapshot, message: error.message }, message: '两台设备修改了同一内容，请选择要保留的版本' }); return
+      state({ status: 'conflict', conflict: { remote, message: error.message }, message: '两台设备修改了同一内容，请选择要保留的版本' }); return
     }
-    if (!remote || !sameArchive(candidate, remote.snapshot)) await writeCloudArchive(active, repo, candidate, remote?.sha)
+    if (!remote || !sameArchive(candidate, remote)) await save(candidate)
     if (!current(version)) return
-    await commitSynced(version, local, candidate, repo.url)
+    await commitSynced(version, local, candidate, url)
   } catch (error) {
     if (!current(version)) return
     if (error instanceof CloudAPIError && error.status === 401) stoppedForAuth = true
@@ -156,7 +239,7 @@ async function syncOnce() {
 }
 
 export async function syncNow(manual = true) {
-  if (!account) return
+  if (!account || review) return
   if (manual) stoppedForAuth = false
   if (running) { queued = true; return }
   running = true
@@ -171,7 +254,7 @@ export async function syncNow(manual = true) {
       }
       if (stored.accessToken !== account.accessToken) stoppedForAuth = false
       account = { ...stored, base: account.base }
-      state({ direct: account.direct })
+      state({ direct: account.direct, provider: account.provider, login: account.login, loginAt: account.managed?.loginAt })
       await syncOnce()
     }
     await withSyncLock(run)
@@ -204,7 +287,8 @@ export async function resolveSyncConflict(choice: 'local' | 'remote') {
 export async function logoutCloud() {
   // Set the intent synchronously; it contains no credentials or account information.
   try { localStorage.setItem(logoutPending, '1') } catch { /* Still clear the vault if local storage is full. */ }
-  state({ status: 'connecting', message: '正在移除此设备的登录信息…' })
+  if (account?.managed && navigator.onLine) void revokeManaged(account).catch(() => {})
+  state({ status: 'connecting', loginError: undefined, message: '正在移除此设备的登录信息…' })
   try {
     await withSyncLock(clearLogin)
     disconnected('已退出，此设备的日程仍然保留')

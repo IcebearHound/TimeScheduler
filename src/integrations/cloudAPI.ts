@@ -1,9 +1,10 @@
-import { AccountProvider } from '../stores/accountDialogStore'
+import { AccountProvider, LinkedIdentity, RepositoryProvider } from '../stores/accountDialogStore'
 import { browserVault } from './browserVault'
 import { Snapshot, snapshotRevision, validateSnapshot } from './contracts'
 
 export interface CloudAccount {
   provider: AccountProvider
+  managed?: { id: string; endpoint: string; identities: LinkedIdentity[]; loginAt: number }
   direct?: boolean
   accessToken: string
   refreshToken?: string
@@ -15,7 +16,7 @@ export interface CloudAccount {
   repositoryUrl?: string
 }
 export const repositoryName = 'time-scheduler-private'
-interface PendingLogin { verifier: string; nonce: string; provider: AccountProvider; expires: number }
+interface PendingLogin { verifier: string; nonce: string; provider: RepositoryProvider; expires: number }
 export const cloudEndpoint = (import.meta.env.VITE_AUTH_SERVICE_URL || '').replace(/\/$/, '')
 export class CloudAPIError extends Error { constructor(message: string, readonly status: number) { super(message) } }
 export async function cloudRequest(path: string, body?: unknown, token?: string) {
@@ -31,7 +32,7 @@ export async function cloudRequest(path: string, body?: unknown, token?: string)
 }
 const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('')
 async function challenge(verifier: string) { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))), b => b.toString(16).padStart(2, '0')).join('') }
-export async function beginCloudLogin(provider: AccountProvider) {
+export async function beginCloudLogin(provider: RepositoryProvider) {
   const pending: PendingLogin = { provider, verifier: random(), nonce: random(), expires: Date.now() + 600000 }
   await browserVault.set('pending-login', pending)
   const returnTo = new URL(import.meta.env.BASE_URL, location.origin).href
@@ -112,6 +113,7 @@ export async function checkGitHubToken(input: string) {
 }
 
 async function repositoryRequest(account: CloudAccount, path: string, method = 'GET', body?: unknown) {
+  if (account.managed) throw new Error('此登录方式不使用仓库存档')
   if (account.direct) return githubRequest(account.accessToken, path, method, body)
   return cloudRequest(`/api/${account.provider}`, { path, method, body }, account.accessToken)
 }

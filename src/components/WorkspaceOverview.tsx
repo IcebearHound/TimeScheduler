@@ -20,7 +20,7 @@ function SaveStatus() {
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update) }
   }, [])
   const hasIssue = Object.keys(issues).length > 0
-  const cloudIssue = status === 'error' || status === 'conflict'
+  const cloudIssue = status === 'error' || status === 'conflict' || status === 'review'
   const syncing = status === 'syncing' || status === 'connecting'
   const label = hasIssue ? '保存需要处理' : cloudIssue ? '云同步需要处理' : !online ? '离线 · 保存在此设备' : status === 'synced' ? '已同步到云端' : syncing ? '正在同步…' : '保存在此设备'
   const Icon = hasIssue ? HardDrive : cloudIssue ? AlertTriangle : !online ? WifiOff : syncing || status === 'synced' ? Cloud : Check

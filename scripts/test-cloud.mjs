@@ -5,6 +5,9 @@ import { resolve, extname } from 'node:path'
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
 import worker from '../worker/index.ts'
+import cloudWorker, { CloudAccounts } from '../worker/cloud.ts'
+import { cloudDatabase } from '../tests/cloudDatabase.ts'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 
 const output = resolve('test-results/cloud'); await mkdir(output, { recursive: true })
 const dist = resolve(output, 'dist')
@@ -14,9 +17,34 @@ const originalFetch = globalThis.fetch
 let sequence = 0
 const refreshes = { github: 0, gitee: 0 }, userReads = { github: 0, gitee: 0 }
 const challenges = new Map()
+let managed = false
+const cloudEnv = { APP_URL: '', CF_LOGIN_CLIENT_ID: 'test-cf', OPENAI_CLIENT_ID: 'test-oa', ACCOUNTS: { getByName: () => accounts } }
+const accounts = new CloudAccounts({ storage: cloudDatabase() }, cloudEnv)
+const authCodes = new Map()
+const { privateKey, publicKey } = await generateKeyPair('RS256')
+const email = 'test@example.com'
 globalThis.fetch = async (url, init) => {
   const uri = new URL(url), provider = uri.hostname === 'gitee.com' ? 'gitee' : 'github'
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status })
+  if (uri.href === 'https://auth.openai.com/.well-known/jwks.json') {
+    return json({ keys: [{ ...await exportJWK(publicKey), kid: 'test', alg: 'RS256' }] })
+  }
+  if (uri.href === 'https://api.cloudflare.com/client/v4/user') {
+    assert.equal(init.headers.Authorization, 'Bearer simulated-cf-access-token')
+    return json({ success: true, result: { id: 'test-cf-user', email } })
+  }
+  if (['https://dash.cloudflare.com/oauth2/token', 'https://auth.openai.com/api/accounts/oauth/token'].includes(uri.href)) {
+    const params = init.body, code = params.get('code'), query = authCodes.get(code)
+    authCodes.delete(code)
+    assert.equal(params.get('client_id'), query.get('client_id'))
+    assert.equal(params.get('redirect_uri'), query.get('redirect_uri'))
+    assert.equal(Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(params.get('code_verifier')))).toString('base64url'), query.get('code_challenge'))
+    if (uri.hostname === 'dash.cloudflare.com') return json({ access_token: 'simulated-cf-access-token' })
+    const id_token = await new SignJWT({ nonce: query.get('nonce'), email, email_verified: true })
+      .setProtectedHeader({ alg: 'RS256', kid: 'test' }).setIssuer('https://auth.openai.com').setAudience('test-oa')
+      .setSubject('test-oa-user').setIssuedAt().setExpirationTime('5m').sign(privateKey)
+    return json({ id_token })
+  }
   if (uri.pathname.endsWith('/access_token') || uri.pathname === '/oauth/token') {
     const params = init.body
     assert.equal(params.get('client_secret'), `synthetic-${provider}-secret`)
@@ -61,17 +89,21 @@ const server = createServer(async (req, res) => {
     } else {
       const chunks = []; for await (const chunk of req) chunks.push(chunk)
       const request = new Request(url, { method: req.method, headers: req.headers, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) })
-      const response = await worker.fetch(request, env)
+      const response = managed ? await cloudWorker.fetch(request, cloudEnv) : await worker.fetch(request, env)
       res.writeHead(response.status, Object.fromEntries(response.headers)); res.end(Buffer.from(await response.arrayBuffer()))
     }
   } catch (e) { errors.push(e.message); res.writeHead(500); res.end('Test server failure') }
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 env.APP_URL = `http://127.0.0.1:${server.address().port}/TimeScheduler/`
+cloudEnv.APP_URL = env.APP_URL
 let browser
 try {
   const build = endpoint => new Promise((resolveBuild, reject) => {
-    const child = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', dist], { env: { ...process.env, VITE_AUTH_SERVICE_URL: endpoint }, stdio: 'pipe', windowsHide: true })
+    const child = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', dist], {
+      env: { ...process.env, VITE_AUTH_SERVICE_URL: endpoint, VITE_CLOUD_SERVICE_URL: managed ? new URL(env.APP_URL).origin : '' },
+      stdio: 'pipe', windowsHide: true,
+    })
     let output = ''; child.stdout.on('data', d => { output += d }); child.stderr.on('data', d => { output += d })
     child.on('error', reject); child.on('exit', code => code === 0 ? resolveBuild() : reject(new Error(output)))
   })
@@ -90,6 +122,17 @@ try {
       callback.searchParams.set('code', code); callback.searchParams.set('state', url.searchParams.get('state'))
       return route.fulfill({ status: 302, headers: { Location: callback.href } })
     })
+    if (managed) for (const host of ['auth.openai.com', 'dash.cloudflare.com']) {
+      await context.route('https://' + host + '/**', route => {
+        const query = new URL(route.request().url()).searchParams, callback = new URL(query.get('redirect_uri'))
+        assert.equal(query.get('code_challenge_method'), 'S256')
+        const code = crypto.randomUUID()
+        authCodes.set(code, query)
+        callback.searchParams.set('state', query.get('state'))
+        callback.searchParams.set('code', code)
+        return route.fulfill({ status: 302, headers: { Location: callback.href } })
+      })
+    }
     await page.goto(env.APP_URL)
     return { page, context }
   }
@@ -332,6 +375,52 @@ try {
   assert.ok(!requests.some(url => url.includes(token)))
   assert.deepEqual(errors, [])
   console.log('PASS: static Pages build, private repository gate, read-only preview, direct upload, blob restore, second device, offline edits, credential renewal and logout')
+  for (const context of browser.contexts()) await context.close()
+  managed = true
+  await build('')
+  const managedLogin = async (provider, task) => {
+    const { page } = await createDevice()
+    if (task) await addTask(page, task)
+    await openDirect(page)
+    const button = page.getByRole('button', { name: '使用 ' + provider + ' 登录' })
+    await button.waitFor()
+    if (provider === 'Cloudflare' && task) await page.screenshot({ path: resolve(output, 'cloud-login.png') })
+    await button.click()
+    await page.getByRole('button', { name: '合并并开启同步' }).click()
+    await page.getByText('所有更改已同步', { exact: true }).waitFor()
+    assert.equal(new URL(page.url()).hash, '')
+    return page
+  }
+  const cf = await managedLogin('Cloudflare', 'Cloudflare 日程')
+  const oa = await managedLogin('ChatGPT', 'ChatGPT 日程')
+  assert.deepEqual((await stored(oa)).map(e => e.name), ['ChatGPT 日程'], 'Identical emails must not link identities')
+  const bind = cf.getByRole('button', { name: '绑定 ChatGPT', exact: true })
+  await bind.click()
+  await cf.getByText('合并后共 2 项日程').waitFor()
+  await cf.screenshot({ path: resolve(output, 'cloud-review.png') })
+  await cf.getByRole('button', { name: '取消', exact: true }).click()
+  assert.equal((await stored(cf)).length, 1)
+  await bind.click()
+  await cf.getByRole('button', { name: '确认合并并绑定' }).click()
+  await cf.getByText(/两种登录方式已绑定/).waitFor()
+  assert.equal((await stored(cf)).length, 2)
+  await cf.screenshot({ path: resolve(output, 'cloud-bound.png') })
+  await cf.getByText('导出合并前备份', { exact: true }).click()
+  const exported = cf.waitForEvent('download')
+  await cf.getByRole('button', { name: '另一账号 · 1 项' }).click()
+  const beforeBind = JSON.parse(await readFile(await (await exported).path(), 'utf8'))
+  assert.deepEqual(beforeBind.events.map(e => e.name), ['ChatGPT 日程'])
+  assert.ok(!('accessToken' in beforeBind))
+  await oa.getByRole('button', { name: '立即同步' }).click()
+  await oa.getByText(/登录已失效/).waitFor()
+  for (const provider of ['Cloudflare', 'ChatGPT']) {
+    const device = await managedLogin(provider)
+    await device.getByText(/两种登录方式已绑定/).waitFor()
+    assert.deepEqual((await stored(device)).map(e => e.name).sort(), ['ChatGPT 日程', 'Cloudflare 日程'])
+  }
+  assert.ok(!requests.some(url => url.includes('access-token')))
+  assert.deepEqual(errors, [])
+  console.log('PASS: Cloudflare + ChatGPT (simulated providers), separate accounts, cancel/confirm merge, session revocation and both identities restoring the shared archive')
 } catch (e) {
   for (const [i, context] of (browser?.contexts() || []).entries()) { const page = context.pages()[0]; if (page) { await page.screenshot({ path: resolve(output, `failure-${i}.png`) }); console.error((await page.locator('body').innerText()).slice(0, 2500)) } }
   throw e
