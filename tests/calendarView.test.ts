@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { Event, EventGroup } from '../src/types/event'
 import { calendarDays, calendarRange, eventsInView, pageDate } from '../src/utils/calendarView'
 import { getConflictingEvents } from '../src/utils/eventUtils'
-import { timelineLayout } from '../src/utils/timelineLayout'
+import { needsEarlyHours, rowCaptions, timelineLayout } from '../src/utils/timelineLayout'
 import { formatDate } from '../src/utils/dateUtils'
 
 const date = (day: string, time = '00:00') => new Date(`${day}T${time}`)
@@ -55,6 +55,37 @@ test('timeline reuses lanes for staggered events and never folds merely touching
   assert.equal(crowded.overflow[0].from, 570)
   const hiddenId = entries.find(e => !crowded.blocks.some(b => b.event.id === e.id))!.id
   assert.ok(timelineLayout(entries, day, hiddenId).blocks.some(b => b.event.id === hiddenId), 'Search and selection can reveal a folded event')
+})
+test('horizontal axis expands for dawn, overnight events and the current time', () => {
+  const day = date('2026-11-18')
+  const at = (time: string) => date('2026-11-18', time)
+  const early = event('dawn', at('05:59'), at('08:00'))
+  const daytime = event('day', at('06:00'), at('08:00'))
+  const overnight = event('late', date('2026-11-17', '23:20'), at('00:10'))
+  assert.ok(!needsEarlyHours([{ day, events: [daytime] }], at('06:00')))
+  assert.ok(needsEarlyHours([{ day, events: [] }], at('02:00')))
+  for (const item of [early, overnight]) assert.ok(needsEarlyHours([{ day, events: [item] }], at('09:00')))
+})
+
+test('horizontal captions respect the viewport and never cover another time span in their lane', () => {
+  const at = (time: string) => date('2026-11-18', time)
+  const slots = [['06:00', '06:15'], ['06:30', '07:00'], ['08:00', '18:00'], ['09:00', '11:00'],
+    ['14:00', '14:15'], ['19:00', '21:00'], ['23:29', '23:30']]
+  const { blocks } = timelineLayout(slots.map(([a,b]) => event(a, at(a), at(b))), at('00:00'))
+  for (const width of [271, 680, 994, 1600]) {
+    const captions = rowCaptions(blocks, width, 6)
+    const ends = [0, 0]
+    for (const [i, b] of blocks.entries()) {
+      const left = (b.from - 360) * width / 1080 - captions[i].before
+      const right = (b.to - 360) * width / 1080 + captions[i].after
+      assert.ok(left >= -1e-6 && right <= width + 1e-6)
+      for (const lane of b.width === 100 ? [0, 1] : [b.left ? 1 : 0]) {
+        assert.ok(left >= ends[lane] - 1e-6)
+        ends[lane] = right
+      }
+    }
+    assert.ok(captions.at(-1)!.before > 30, 'A short late event has room for a readable label')
+  }
 })
 test('agenda pagination and clipping agree with the displayed day count', () => {
   const dateInView = date('2026-12-30')

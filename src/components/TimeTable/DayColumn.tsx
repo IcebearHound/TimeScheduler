@@ -8,15 +8,16 @@ import useUIStore from '../../stores/uiStore'
 import useEventStore from '../../stores/eventStore'
 import useEventGroupStore from '../../stores/eventGroupStore'
 import { createPortal } from 'react-dom'
-import { timelineLayout } from '../../utils/timelineLayout'
+import { rowCaptions, timelineLayout } from '../../utils/timelineLayout'
 import useDismissiblePanel from '../../utils/useDismissiblePanel'
 import ModalShell from '../ModalShell'
 import useGridDrag from './useGridDrag'
 import { openNewEventAt } from '../../app/commands'
 
-interface DayColumnProps { date: Date; events: Event[]; slotHeight: number; now: Date }
+interface DayColumnProps { date: Date; events: Event[]; slotHeight: number; now: Date; rowWidth?: number; firstHour?: number }
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
-export default function DayColumn({ date, events, slotHeight: slotH, now }: DayColumnProps) {
+export default function DayColumn({ date, events, slotHeight: slotH, now, rowWidth, firstHour = 0 }: DayColumnProps) {
+  const horizontal = rowWidth !== undefined
   const drag = useGridDrag()
   const mobile = useLayoutStore(s => s.isMobile)
   const blankMenuRef = useRef<HTMLDivElement>(null)
@@ -33,6 +34,10 @@ export default function DayColumn({ date, events, slotHeight: slotH, now }: DayC
   const highlightedChainId = useEventStore(s => selectedEventId ? s.events.get(selectedEventId)?.chainId || null : null)
   const totalH = 24 * slotH
   const { blocks, overflow } = useMemo(() => timelineLayout(events, date, selectedEventId), [events, date, selectedEventId])
+  const captions = horizontal ? rowCaptions(blocks, rowWidth, firstHour) : []
+  const percent = (minutes: number) => `${minutes * 100 / ((24 - firstHour) * 60)}%`
+  const position = (minutes: number) => percent(minutes - firstHour * 60)
+  const minute = now.getHours() * 60 + now.getMinutes()
 
   function createAt(h: number) {
     const start = new Date(date)
@@ -64,12 +69,11 @@ export default function DayColumn({ date, events, slotHeight: slotH, now }: DayC
   useEffect(() => clearSlotLongPress, [])
 
   return (
-    <div data-day-column data-slot-height={slotH} className={`calendar-day-column relative ${date.getDay() === 0 || date.getDay() === 6 ? 'is-weekend' : ''} ${now.toDateString() === date.toDateString() ? 'is-today' : ''}`} style={{ minHeight: totalH }}>
-      <OffscreenEvents date={date} events={events} height={totalH} />
-      {drag.ghost}
-      {HOURS.map(hour => (
-          <div key={hour} className="calendar-slot relative group cursor-pointer"
-          style={{ height: slotH }}
+    <div data-day-column data-first-hour={firstHour} data-slot-height={horizontal ? undefined : slotH} className={`calendar-day-column relative ${date.getDay() === 0 || date.getDay() === 6 ? 'is-weekend' : ''} ${now.toDateString() === date.toDateString() ? 'is-today' : ''}`} style={horizontal ? { gridTemplateColumns: `repeat(${24 - firstHour}, minmax(0, 1fr))` } : { minHeight: totalH }}>
+      {!horizontal && <OffscreenEvents date={date} events={events} height={totalH} />}
+      {HOURS.slice(firstHour).map(hour => (
+          <div key={hour} data-hour={hour} className="calendar-slot relative group cursor-pointer"
+          style={horizontal ? undefined : { height: slotH }}
           onPointerDown={event => {
             if (event.pointerType === 'touch') { drag.suppressClick.current = false; startSlotLongPress(event, hour) }
             else drag.begin(event, { kind: 'create', date })
@@ -89,15 +93,20 @@ export default function DayColumn({ date, events, slotHeight: slotH, now }: DayC
           <span className="slot-hint" aria-hidden="true"><Plus size={14} />{String(hour).padStart(2, '0')}:00</span>
         </div>
       ))}
-      {now.toDateString() === date.toDateString() && <div data-current-time role="img" aria-label={`当前时间 ${now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`} className="calendar-now-line" style={{ top: (now.getHours() + now.getMinutes() / 60) * slotH }}><span /></div>}
-      {blocks.map(b => (
-        <div key={b.event.id} className="pointer-events-auto absolute px-0.5"
-          style={{ top: b.from * slotH / 60, left: `${b.left}%`, width: `${b.width}%`, height: Math.max((b.to - b.from) * slotH / 60 - 1, 15), zIndex: selectedEventId === b.event.id ? 10 : (highlightedChainId === b.event.chainId && b.event.id !== selectedEventId ? 5 : 1) }}>
-          <EventBlockItem date={date} event={b.event} short={b.to - b.from < 45} tiny={b.to - b.from < 25} narrow={b.width < 60} isHighlighted={highlightedChainId === b.event.chainId && b.event.id !== selectedEventId} continuesBefore={b.continuesBefore} continuesAfter={b.continuesAfter} />
+      {now.toDateString() === date.toDateString() && <div data-current-time role="img" aria-label={`当前时间 ${now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`} className="calendar-now-line" style={horizontal ? { left: position(minute) } : { top: minute * slotH / 60 }}><span /></div>}
+      {blocks.map((b, i) => (
+        <div key={b.event.id} className={horizontal ? 'row-span' : 'pointer-events-auto absolute px-0.5'}
+          style={{ zIndex: selectedEventId === b.event.id ? 10 : (highlightedChainId === b.event.chainId ? 5 : 1),
+            ...(horizontal ? {
+              left: position(b.from), width: percent(b.to - b.from),
+              top: `${b.left}%`, height: `${b.width}%`,
+              '--before': `${captions[i].before}px`, '--after': `${captions[i].after}px`,
+            } : { top: b.from * slotH / 60, left: `${b.left}%`, width: `${b.width}%`, height: Math.max((b.to - b.from) * slotH / 60 - 1, 15) }) }}>
+          <EventBlockItem date={date} event={b.event} horizontal={horizontal} short={!horizontal && b.to - b.from < 45} tiny={!horizontal && b.to - b.from < 25} narrow={b.width < 60} isHighlighted={highlightedChainId === b.event.chainId && b.event.id !== selectedEventId} continuesBefore={b.continuesBefore} continuesAfter={b.continuesAfter} />
         </div>
       ))}
       {overflow.map(run => <button key={run.from} type="button" aria-label={`查看该时段的 ${run.ids.length} 项日程，其中 ${run.hidden} 项已折叠`}
-        className="calendar-overflow" style={{ top: run.from * slotH / 60, height: Math.max((run.to - run.from) * slotH / 60 - 1, 22) }}
+        className="calendar-overflow" style={horizontal ? { left: `min(${position(run.from)}, 100% - 30px)`, width: percent(run.to - run.from) } : { top: run.from * slotH / 60, height: Math.max((run.to - run.from) * slotH / 60 - 1, 22) }}
         onClick={() => setExpandPopup(run.ids)}>+{run.hidden}</button>)}
       {expandPopup && createPortal(<ModalShell title="重叠日程" onClose={() => setExpandPopup(null)} className="modal-backdrop z-[120]">
         <div className="overlap-dialog animate-modal-panel">

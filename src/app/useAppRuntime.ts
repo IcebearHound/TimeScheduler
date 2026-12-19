@@ -38,9 +38,6 @@ export default function useAppRuntime() {
   useEffect(() => {
     useEventStore.getState().load()
     useEventGroupStore.getState().load()
-    if (useLayoutStore.getState().isMobile) {
-      useUIStore.setState({ viewMode: 'day', calendarDayCount: 3 })
-    }
     setInitialized(true)
   }, [])
 

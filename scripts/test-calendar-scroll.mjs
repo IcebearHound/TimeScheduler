@@ -71,7 +71,9 @@ try {
       await page.mouse.wheel(0, 200)
       await page.screenshot({ path: resolve(output, `${width}-${await page.locator('[data-calendar-header]').count()}.png`) })
     }
+    await page.getByRole('button', { name: '竖版', exact: true }).click()
     if (width < 500) {
+      await page.getByRole('button', { name: '日程', exact: true }).click()
       await verify()
       await page.getByRole('button', { name: '多日', exact: true }).click()
       await page.getByLabel('显示天数', { exact: true }).selectOption('7')

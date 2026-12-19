@@ -1,5 +1,27 @@
 import useEventStore from '../stores/eventStore'
 import useUIStore from '../stores/uiStore'
+import { addDays, formatDate } from '../utils/dateUtils'
+import { calendarRange } from '../utils/calendarView'
+import { scrollToEventBlock } from '../utils/scrollTarget'
+
+/** Keep the visible weekday in place for a cross-week drop and preserve duration. */
+export function moveCalendarEvent(id: string, start: Date, shift: number) {
+  const store = useEventStore.getState()
+  const event = store.getEvent(id)
+  if (!event || +event.startTime === +start) return
+  const end = new Date(+start + (+event.endTime - +event.startTime))
+  store.moveEvent(id, start, end)
+  const ui = useUIStore.getState()
+  const target = addDays(ui.currentDate, shift)
+  const [from, until] = calendarRange(target, ui.viewMode, ui.calendarDayCount)
+  const outside = start >= until || end <= from
+  if (shift || outside) {
+    ui.setCurrentDate(outside ? start : target)
+    ui.setFlashEventId(id)
+    scrollToEventBlock(id)
+    ui.addToast(`已移至 ${formatDate(start, 'MM/DD HH:mm')} · ${event.name}`)
+  }
+}
 
 export function openNewEvent() {
   const day = new Date(useUIStore.getState().currentDate)

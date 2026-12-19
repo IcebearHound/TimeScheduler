@@ -19,6 +19,8 @@ interface UIStore {
   setIsMobileToolsOpen: (open: boolean) => void
   calendarDayCount: number
   setCalendarDayCount: (count: number) => void
+  timelineLayout: 'horizontal' | 'vertical'
+  setTimelineLayout: (layout: UIStore['timelineLayout']) => void
   viewMode: ViewMode
   setViewMode: (mode: ViewMode) => void
   currentDate: Date
@@ -134,6 +136,10 @@ function applyTheme(mode: 'light' | 'dark' | 'system') {
 
 const initialTheme = getSavedTheme()
 const preferences = readPreferences({ getItem: key => localStorage.getItem(key) })
+function savedTimelineLayout(): UIStore['timelineLayout'] {
+  try { if (localStorage.getItem('timelineLayout') === 'vertical') return 'vertical' } catch {}
+  return 'horizontal'
+}
 const savedAgentDock = () => { try { const value = localStorage.getItem('agent-dock'); if (value === 'left' || value === 'floating') return value } catch {} return 'right' }
 
 const useUIStore = create<UIStore>()(
@@ -147,6 +153,11 @@ const useUIStore = create<UIStore>()(
     isMobileToolsOpen: false,
     setIsMobileToolsOpen: (open) => set({ isMobileToolsOpen: open }),
     calendarDayCount: 7,
+    timelineLayout: savedTimelineLayout(),
+    setTimelineLayout: layout => {
+      try { localStorage.setItem('timelineLayout', layout) } catch {}
+      set({ timelineLayout: layout })
+    },
     setCalendarDayCount: (count) => { if ([1, 3, 5, 7].includes(count)) set({ calendarDayCount: count }) },
     viewMode: 'week',
     setViewMode: (mode) => set({ viewMode: mode }),

@@ -7,20 +7,44 @@ import useNow from '../../utils/useNow'
 import DayColumn from './DayColumn'
 import TimeScale, { calendarSlotHeight } from './TimeScale'
 import useCalendarEvents from './useCalendarEvents'
+import { GridDragProvider } from './useGridDrag'
+import { addDays } from '../../utils/dateUtils'
+import { needsEarlyHours } from '../../utils/timelineLayout'
+import './timeline.css'
 
 const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 export default function TimelineView({ multiDay }: { multiDay: boolean }) {
+  const [peek, setPeek] = useState(0)
+  return <GridDragProvider setPeek={setPeek}>
+    <TimelineGrid multiDay={multiDay} peek={peek} />
+  </GridDragProvider>
+}
+
+function TimelineGrid({ multiDay, peek }: { multiDay: boolean; peek: number }) {
   const isMobile = useLayoutStore(s => s.isMobile)
+  const horizontal = useUIStore(s => multiDay && s.timelineLayout === 'horizontal')
   const currentDate = useUIStore(s => s.currentDate)
   const dayCount = useUIStore(s => multiDay ? s.calendarDayCount : 1)
-  const events = useCalendarEvents(currentDate, multiDay ? 'week' : 'day', dayCount)
-  const days = useMemo(() => calendarDays(currentDate, dayCount), [currentDate, dayCount])
+  const firstDay = useMemo(() => addDays(currentDate, peek), [currentDate, peek])
+  const events = useCalendarEvents(firstDay, multiDay ? 'week' : 'day', dayCount)
+  const days = useMemo(() => calendarDays(firstDay, dayCount), [firstDay, dayCount])
   const schedule = useMemo(() => eventsByDay(days, events), [days, events])
   const now = useNow()
   const today = now.toDateString()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [slotHeight, setSlotHeight] = useState(calendarSlotHeight)
+  const [allHours, setAllHours] = useState(false)
+  const ruler = useRef<HTMLDivElement>(null)
+  const [rowWidth, setRowWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = ruler.current
+    if (!el) return
+    setRowWidth(el.getBoundingClientRect().width)
+    const observer = new ResizeObserver(([entry]) => setRowWidth(entry.contentRect.width))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [horizontal])
 
   useEffect(() => {
     const resize = () => setSlotHeight(calendarSlotHeight())
@@ -29,11 +53,38 @@ export default function TimelineView({ multiDay }: { multiDay: boolean }) {
   }, [])
 
   useLayoutEffect(() => {
-    if (scrollRef.current && !isJumping()) {
+    if (!horizontal && scrollRef.current && !isJumping()) {
       scrollRef.current.scrollTop = (isMobile ? 6 : 7) * slotHeight - 12
       scrollRef.current.scrollLeft = 0
     }
-  }, [currentDate, multiDay, slotHeight, isMobile])
+  }, [currentDate, multiDay, slotHeight, isMobile, horizontal])
+
+  const heading = (day: Date, count: number) => <button key={+day} className="timeline-day-heading"
+    aria-current={day.toDateString() === today ? 'date' : undefined}
+    title={`${count} 项日程`} aria-label={`查看${day.getMonth() + 1}月${day.getDate()}日，${count} 项日程`}
+    onClick={() => { const ui = useUIStore.getState(); ui.setCurrentDate(day); ui.setViewMode('day') }}>
+    <strong>{weekdays[day.getDay()]}</strong><span>{day.getMonth() + 1}/{day.getDate()}</span>
+  </button>
+
+  const early = horizontal && needsEarlyHours(schedule, now)
+  const firstHour = early || allHours ? 0 : 6
+  const ticks = (24 - firstHour) / 2
+  const rows = horizontal ? schedule.map(({events: items}) =>
+    items.some((item, i) => i > 0 && item.startTime < items[i - 1].endTime)
+      ? 'minmax(0, var(--stacked-row, 1fr))' : 'minmax(0, 1fr)'
+  ) : []
+  if (horizontal) return <div key="rows" data-calendar-scroll data-layout="horizontal" role="region" aria-label="日程时间表" className="timeline-rows"
+    style={{ gridTemplateRows: `var(--ruler-height) ${rows.join(' ')}` }}>
+    {early ? <div className="row-corner">24h</div> :
+      <button className="row-corner" aria-pressed={allHours} aria-label="显示全天 24 小时" title={allHours ? '收起空闲的凌晨时段' : '展开 0 至 6 点'} onClick={() => setAllHours(!allHours)}>24h</button>}
+    <div className="row-hours" data-calendar-header aria-hidden="true" ref={ruler}>
+      {Array.from({ length: ticks + 1 }, (_, i) => <span key={i} style={{ left: `${i * 100 / ticks}%` }}>{String(firstHour + i * 2).padStart(2, '0')}:00</span>)}
+    </div>
+    {schedule.map(({day, events: items}) => <div key={+day} className="timeline-day-row">
+      {heading(day, items.length)}
+      <DayColumn date={day} events={items} slotHeight={slotHeight} now={now} rowWidth={rowWidth} firstHour={firstHour} />
+    </div>)}
+  </div>
 
   const grid = {
     gridTemplateColumns: `var(--calendar-time-width) repeat(${dayCount}, minmax(0, 1fr))`,
@@ -41,17 +92,10 @@ export default function TimelineView({ multiDay }: { multiDay: boolean }) {
       ? (dayCount > 3 ? dayCount * 122 + 52 : undefined)
       : (dayCount > 1 ? dayCount * 90 + 68 : undefined),
   }
-  return <div ref={scrollRef} data-calendar-scroll role="region" aria-label="日程时间表" tabIndex={0} className="timeline-scroll h-full overflow-auto">
+  return <div key="columns" ref={scrollRef} data-calendar-scroll data-layout="vertical" role="region" aria-label="日程时间表" tabIndex={0} className="timeline-scroll h-full overflow-auto">
     {multiDay && <div data-calendar-header className="timeline-grid timeline-heading" style={grid}>
       <div aria-hidden="true" className="calendar-time-zone">时间</div>
-      {schedule.map(({day, events: items}) => {
-        const isToday = day.toDateString() === today
-        return <button key={+day} className="timeline-day-heading" aria-current={isToday ? 'date' : undefined}
-          title={`${items.length} 项日程`} aria-label={`查看${day.getMonth() + 1}月${day.getDate()}日，${items.length} 项日程`}
-          onClick={() => { const ui = useUIStore.getState(); ui.setCurrentDate(day); ui.setViewMode('day') }}>
-          <strong>{weekdays[day.getDay()]}</strong><span>{day.getMonth() + 1}/{day.getDate()}</span>
-        </button>
-      })}
+      {schedule.map(({day, events: items}) => heading(day, items.length))}
     </div>}
     <div className="timeline-grid" style={grid}>
       <TimeScale slotHeight={slotHeight} />

@@ -10,17 +10,17 @@ import useEventGroupStore from '../../stores/eventGroupStore'
 import EventContextMenu from '../EventContextMenu'
 import useLayoutStore from '../../stores/layoutStore'
 import useGridDrag from './useGridDrag'
-import { readableEventText } from '../../utils/colorContrast'
 
 interface EventBlockItemProps {
   event: Event; onEdit?: (event: Event) => void
   isHighlighted?: boolean; compact?: boolean
   date?: Date; short?: boolean; tiny?: boolean; narrow?: boolean
+  horizontal?: boolean
   continuesBefore?: boolean
   continuesAfter?: boolean
 }
 
-export default function EventBlockItem({ event, isHighlighted, compact, continuesBefore, continuesAfter, short, tiny, narrow, date }: EventBlockItemProps) {
+export default function EventBlockItem({ event, isHighlighted, compact, continuesBefore, continuesAfter, short, tiny, narrow, date, horizontal }: EventBlockItemProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const drag = useGridDrag()
   const displayRoot = useUIStore(s => !continuesBefore || date?.toDateString() === s.currentDate.toDateString())
@@ -56,11 +56,10 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
   const selected = selectedEventId === event.id || selectedEventIds.has(event.id)
   const appearance = {
     '--event-accent': baseColor,
-    '--event-ink': readableEventText(baseColor),
-    '--event-rail': event.isHighlight ? '#fbbf24' : '#ffffff38',
   } as React.CSSProperties
   const stateClass = selected ? 'is-selected' : isHighlighted ? 'is-related' : ''
-  const caption = `${event.name} · ${timeDisplay}`
+  const location = event.properties.location || event.properties['地点']
+  const caption = [event.name, timeDisplay, location].filter(Boolean).join(' · ')
 
   const startResize = (e: React.PointerEvent, kind: 'top' | 'bottom') => {
     if (!date || (e.pointerType === 'touch' && selectedEventId !== event.id)) return
@@ -120,7 +119,6 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
 
   return (
     <>
-      {drag.ghost}
       <div ref={containerRef}
         role="button" tabIndex={0} aria-label={`${event.name}，${timeDisplay}`} aria-pressed={selected} title={caption}
         onKeyDown={e => {
@@ -133,7 +131,7 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
           e.dataTransfer.effectAllowed = 'move'
           e.dataTransfer.setData('text/plain', event.id)
         }}
-        onPointerDown={handleTouchStart}
+        onPointerDown={e => { handleTouchStart(e); if (!(e.target as HTMLElement).closest('.touch-resize-handle, button')) startMove(e) }}
         onPointerMove={handleTouchMove}
         onPointerUp={clearLongPress}
         onPointerCancel={clearLongPress}
@@ -150,34 +148,23 @@ export default function EventBlockItem({ event, isHighlighted, compact, continue
         onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setContextMenu(prev => prev ? null : { x: e.clientX, y: e.clientY }) }}
         id={displayRoot ? `event-${event.id}` : undefined}
         data-size={tiny ? 'tiny' : short ? 'short' : undefined} data-narrow={narrow || undefined}
+        data-before={continuesBefore || undefined} data-after={continuesAfter || undefined}
         className={`calendar-event event-block ${stateClass} group relative flex h-full select-none flex-col p-1.5 text-xs font-medium ${flashEventId === event.id ? 'animate-event-flash z-20' : ''}`}
-        style={{
-          ...appearance,
-          borderTopLeftRadius: continuesBefore ? 0 : undefined,
-          borderTopRightRadius: continuesBefore ? 0 : undefined,
-          borderBottomLeftRadius: continuesAfter ? 0 : undefined,
-          borderBottomRightRadius: continuesAfter ? 0 : undefined,
-        }}>
+        style={appearance}>
 
-        {/* 上边缘调整手柄 */}
-        {!continuesBefore && <div onPointerDown={e => startResize(e, 'top')} className="touch-resize-handle absolute top-0 left-0 right-0 h-3 desktop:h-2 cursor-ns-resize hover:bg-white/20 rounded-t-lg z-10" />}
-        {/* 下边缘调整手柄 */}
-        {!continuesAfter && <div onPointerDown={e => startResize(e, 'bottom')} className="touch-resize-handle absolute bottom-0 left-0 right-0 h-3 desktop:h-2 cursor-ns-resize hover:bg-white/20 rounded-b-lg z-10" />}
-
-        {/* 跨天延续指示器 */}
-        {continuesBefore && <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-b from-white/20 to-transparent pointer-events-none" />}
-        {continuesAfter && <div className="absolute bottom-0 left-0 right-0 h-2 bg-gradient-to-b from-transparent to-white/20 pointer-events-none" />}
+        {!continuesBefore && <div onPointerDown={e => startResize(e, 'top')} className="touch-resize-handle resize-start" />}
+        {!continuesAfter && <div onPointerDown={e => startResize(e, 'bottom')} className="touch-resize-handle resize-end" />}
 
         {/* 中间拖拽区域 */}
-        <div onPointerDown={startMove} className="event-body cursor-grab active:cursor-grabbing flex-1 flex flex-col overflow-hidden" style={{ minHeight: 0 }}>
+        <div className="event-body cursor-grab active:cursor-grabbing flex-1 flex flex-col overflow-hidden" style={{ minHeight: 0 }}>
           <div className="event-content">
             <div className="font-bold flex items-start gap-1">
               {event.isHighlight ? <Star className="event-type-mark" size={13} fill="#fdbe49" color="#bb740a" aria-hidden="true" /> :
-                eventType?.emoji && <span aria-hidden="true" className="event-type-mark">{eventType.emoji}</span>}
+                !horizontal && eventType?.emoji && <span aria-hidden="true" className="event-type-mark">{eventType.emoji}</span>}
               <span className="truncate">{event.name}</span>
             </div>
-            <div className="event-clock truncate">{timeDisplay}</div>
-            {(event.properties.location || event.properties['地点']) && <div className="event-location"><MapPin size={12} aria-hidden="true" /><span className="truncate">{event.properties.location || event.properties['地点']}</span></div>}
+            <div className="event-clock truncate"><span>{st}</span><span>{timeDisplay.slice(st.length)}</span></div>
+            {location && <div className="event-location"><MapPin size={12} aria-hidden="true" /><span className="truncate">{location}</span></div>}
           </div>
         </div>
 

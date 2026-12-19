@@ -43,7 +43,7 @@ const CARDS: CardData[] = [
     icon: <Calendar className="w-5 h-5" />,
     title: '日历视图',
     content: '在顶部切换日、多日、月或列表视图，点漏斗筛选事件类型。点日历上方的日期可跳转，点「今天」回到当天。',
-    detail: '日与多日视图显示 24 小时时间轴；多日可显示 1、3、5 或 7 天，点「标准周」从周一开始。月历或多日视图点日期进入当天；列表按天排列，点日程即可编辑。',
+    detail: '多日视图默认一天一行，可切换「竖版」或选 1、3、5、7 天。「24h」展开凌晨时段，有凌晨安排会自动展开。卡片底部色线标出实际时段。点「标准周」从周一开始；点日期进入当天。',
     animation: (
       <div className="flex flex-col items-center gap-2 w-full">
         <div className="flex gap-1">
@@ -64,7 +64,7 @@ const CARDS: CardData[] = [
     icon: <Pencil className="w-5 h-5" />,
     title: '事件操作',
     content: '点「新建」或按 Ctrl+N 添加日程。点事件块查看详情，拖动可移动事件或调整时长。',
-    detail: '双击空白时段开始填写，保存后才加入日历。电脑单击选中已有事件，双击打开编辑器；右键可复制、剪切、置顶或删除。拖动事件块可移动时间，拖动上下边缘可调整时长，按 15 分钟吸附。手机点事件打开详情，长按打开操作菜单。',
+    detail: '双击空白时段开始填写，保存后才加入日历。电脑单击选中已有事件，双击打开编辑器；右键可复制、剪切、置顶或删除。拖动左右边缘（竖版为上下边缘）按 15 分钟调整时长。把日程拖到上方「上周」或「下周」松开可保留时间；停留预览后，拖回时间表可另选时段。手机点事件打开详情，长按可跨周移动。',
     animation: (
       <div className="relative w-full h-full">
         <div className="absolute left-4 right-12 top-2 bottom-2 border-l-2 border-slate-200 dark:border-slate-600 rounded" />

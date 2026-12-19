@@ -13,6 +13,8 @@ import useEventStore from '../stores/eventStore'
 import useUIStore from '../stores/uiStore'
 import useEventGroupStore from '../stores/eventGroupStore'
 import ReminderQuickPicker from './EventForm/ReminderQuickPicker'
+import { moveCalendarEvent } from '../app/commands'
+import { addDays, formatDate } from '../utils/dateUtils'
 
 interface EventContextMenuProps {
   event: Event
@@ -126,7 +128,7 @@ export default function EventContextMenu({ event, position, anchorRef, onClose, 
       const r = anchorRef.current?.getBoundingClientRect()
       if (!r) return
       el.style.left = `${Math.min(r.right + 4, window.innerWidth - 280)}px`
-      el.style.top = `${Math.min(r.top, window.innerHeight - 420)}px`
+      el.style.top = `${Math.max(8, Math.min(r.top, window.innerHeight - el.offsetHeight - 8))}px`
     }
     updatePos()
     let scrollEl: HTMLElement | null = anchorRef.current.parentElement
@@ -142,6 +144,7 @@ export default function EventContextMenu({ event, position, anchorRef, onClose, 
     }
     scrollEl.addEventListener('scroll', onScroll, { passive: true })
     const onWheel = (e: WheelEvent) => {
+      if (el.scrollHeight > el.clientHeight) return
       e.preventDefault()
       scrollEl.scrollTop += e.deltaY
     }
@@ -221,6 +224,15 @@ export default function EventContextMenu({ event, position, anchorRef, onClose, 
   const menuEl = (
      <div ref={menuRef} className="event-context-menu fixed bg-white/95 dark:bg-slate-800/95 backdrop-blur-md rounded-xl shadow-overlay z-[9999] border border-slate-200/60 dark:border-slate-700/60 min-w-44 animate-popover-in"
       style={{ left: Math.min(position.x, window.innerWidth - 280), top: Math.min(position.y, window.innerHeight - 420) }}>
+      {anchorRef && <div className="context-week">
+        {[-7, 7].map(shift => {
+          const start = addDays(event.startTime, shift)
+          return <button key={shift} onClick={() => {
+            moveCalendarEvent(event.id, start, shift)
+            onClose()
+          }}><strong>{shift < 0 ? '移至上周' : '移至下周'}</strong><span>{formatDate(start, 'MM/DD HH:mm')}</span></button>
+        })}
+      </div>}
       {/* ===== 第一区: 基本操作 ===== */}
       <button onClick={handleDuplicate}
         className="flex items-center gap-3 w-full px-4 py-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 text-sm rounded-t-lg">

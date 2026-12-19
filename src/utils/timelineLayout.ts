@@ -7,6 +7,52 @@ interface Slot {
 interface Block extends Slot { left: number; width: number }
 interface Overflow { from: number; to: number; hidden: number; ids: string[] }
 
+// Start at 06:00 on a daytime-only schedule. Never crop an overnight event,
+// a night shift, or the current time when today is visible.
+export function needsEarlyHours(days: { day: Date; events: Event[] }[], now: Date) {
+  return days.some(({day, events}) => {
+    const six = new Date(day)
+    six.setHours(6, 0, 0, 0)
+    return (now >= day && now < six) || events.some(event => event.startTime < six)
+  })
+}
+
+// The duration bar stays at the exact times. Let its caption use free space
+// on either side. Neighbours share each gap, even in the two overlap lanes.
+export function rowCaptions(blocks: Block[], width: number, firstHour: number) {
+  const scale = width / ((24 - firstHour) * 60)
+  const desired = Math.min(124, Math.max(82, width / 7))
+  const captions = blocks.map(block => ({
+    before: 0, after: 0, need: Math.max(0, desired - (block.to - block.from) * scale),
+  }))
+  const last = [-1, -1]
+  for (let i = 0; i < blocks.length; ++i) {
+    const block = blocks[i]
+    const lanes = block.width === 100 ? [0, 1] : [block.left ? 1 : 0]
+    const next = blocks[i + 1]
+    const free = Math.max(0, ((next?.from ?? 1440) - block.to) * scale - 4)
+    const neededBefore = Math.max(0, captions[i].need - free)
+    let before = (block.from - firstHour * 60) * scale
+    for (const lane of lanes) {
+      const j = last[lane]
+      if (j >= 0) {
+        const gap = Math.max(0, (block.from - blocks[j].to) * scale - 4)
+        // Equalise the remaining shortfall. A one-minute deadline at
+        // midnight depends on this gap more than the two-hour class before it.
+        const share = Math.min(gap, Math.max(0, (gap + captions[j].need - neededBefore) / 2))
+        captions[j].after = Math.min(captions[j].after, share)
+        before = Math.min(before, gap - captions[j].after)
+      }
+      last[lane] = i
+    }
+    const caption = captions[i]
+    caption.before = Math.min(before, neededBefore)
+    caption.need -= caption.before
+    caption.after = Math.min(caption.need, (1440 - block.to) * scale)
+  }
+  return captions
+}
+
 // Reuse a lane as soon as an event ends. A chain of pairwise overlaps is not
 // necessarily a three-way collision.
 export function timelineLayout(events: Event[], date: Date, selected?: string) {

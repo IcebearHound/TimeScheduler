@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import AvailabilityDialog from './AvailabilityDialog'
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns, Filter } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns, Filter, Rows } from 'lucide-react'
 import DateNavigator from './DateNavigator'
 import useUIStore from '../stores/uiStore'
 import type { ViewMode } from '../types/calendar'
@@ -86,10 +86,15 @@ export function CalendarRangeOptions({ mobile = false }: { mobile?: boolean }) {
   const view = useUIStore(s => s.viewMode)
   const count = useUIStore(s => s.calendarDayCount)
   const setCount = useUIStore(s => s.setCalendarDayCount)
+  const layout = useUIStore(s => s.timelineLayout)
+  const setLayout = useUIStore(s => s.setTimelineLayout)
   if (view === 'day' || view === 'month') return null
   return <div className="calendar-range-options">
+    {view === 'week' && <div role="group" aria-label="时间表布局" className="layout-switch">
+      <button title="横版，每天一行" aria-label="横版" aria-pressed={layout === 'horizontal'} onClick={() => setLayout('horizontal')}><Rows size={16} /><span>横版</span></button>
+      <button title="竖版，每天一列" aria-label="竖版" aria-pressed={layout === 'vertical'} onClick={() => setLayout('vertical')}><Columns size={16} /><span>竖版</span></button>
+    </div>}
     {!mobile && <div role="group" aria-label="显示天数" className="day-count-switch">
-      <Columns size={15} aria-hidden="true" />
       {DAY_COUNTS.map(n => <button key={n} aria-pressed={n === count} onClick={() => setCount(n)}>{n}天</button>)}
     </div>}
     <select aria-label="显示天数" className="calendar-control" value={count} onChange={e => setCount(Number(e.target.value))}>

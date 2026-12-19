@@ -127,6 +127,7 @@ try {
     await page.getByRole('button', { name: '关闭工作台' }).click()
   }
   await page.getByRole('button', { name: '今天', exact: true }).click()
+  await page.getByRole('button', { name: '竖版', exact: true }).click()
   await page.locator('[aria-label="上方未完整显示的事件"]').first().waitFor()
   await page.locator('[aria-label="下方未完整显示的事件"]').first().waitFor()
   await page.screenshot({ path: join(output, 'calendar-offscreen-both-edges.png') })
