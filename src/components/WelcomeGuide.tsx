@@ -30,7 +30,7 @@ const CARDS: CardData[] = [
     icon: <Layout className="w-5 h-5" />,
     title: '界面布局',
     content: '日历是主工作区。桌面左侧管理分组、链和类型；右侧查看待办、实验作业、课程概览或事件详情。',
-    detail: '桌面点顶部的分组图标展开左侧面板，拖动分隔条可调整两侧宽度。手机用底部导航打开分组、待办或课程；导入课表与 AI / MCP 位于「工具」。',
+    detail: '桌面点顶部分组图标展开左侧面板，拖动分隔条可调整两侧宽度。手机用底部导航打开分组、待办或课程，点「工具」导入课表。桌面点顶部 Agent，手机点「工具 → 日程 Agent」，无需密钥即可查日程、找空档和检查冲突。',
     animation: (
       <div className="flex items-end gap-1 h-full">
         <div className="animate-layout-bar-1 bg-blue-400 rounded-t-md w-12" style={{ height: '70%' }} />

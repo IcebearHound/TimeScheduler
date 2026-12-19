@@ -1,4 +1,4 @@
-import { openAgentFromWorkspace } from './ui-actions.mjs'
+import { openAgentFromWorkspace, openNewAgentSettings } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -78,6 +78,7 @@ try {
   await page.getByRole('button', { name: '关闭从表格获取' }).click()
   await page.getByRole('button', { name: '收起详情面板' }).click()
   await openAgentFromWorkspace(page, false)
+  await openNewAgentSettings(page)
   await page.getByLabel('AI 服务商').selectOption('custom')
   await page.getByLabel('API 基础地址').fill(`http://127.0.0.1:${mockAI.address().port}/v1`)
   await page.getByLabel('模型名称').fill('synthetic-model')

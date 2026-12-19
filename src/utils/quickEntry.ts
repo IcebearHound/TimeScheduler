@@ -2,7 +2,7 @@ import { addDays, getStartOfDay, getStartOfWeek } from './dateUtils'
 
 const time = /^(上午|下午|晚上)?\s*(\d{1,2})(?:[:：](\d{2})|点(半|\d{1,2}分?)?)(?!\d)/
 
-function readClock(text: string, period?: string) {
+export function readClock(text: string, period?: string) {
   const token = time.exec(text)
   if (!token) return
   let hours = Number(token[2])

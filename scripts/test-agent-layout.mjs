@@ -1,4 +1,4 @@
-import { openAgentFromWorkspace } from './ui-actions.mjs'
+import { openAgentFromWorkspace, openNewAgentSettings } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -54,6 +54,7 @@ try {
       const agentBox = await page.locator('[data-agent-window]').boundingBox(), calendarBox = await page.locator('.calendar-container').boundingBox()
       assert.ok(agentBox.x >= calendarBox.x + calendarBox.width - 1, 'Default docking reserves sidebar space')
     }
+    await openNewAgentSettings(page)
     await page.getByLabel('配置名称', { exact: true }).fill('主密钥')
     await page.getByLabel('API Key', { exact: true }).fill('synthetic-key-one')
     await page.getByRole('button', { name: '保存配置', exact: true }).click()
@@ -64,10 +65,10 @@ try {
     await page.getByRole('button', { name: '保存配置', exact: true }).click()
     await page.getByText('已加密保存，可继续对话', { exact: true }).waitFor()
     await page.getByRole('button', { name: '完成配置', exact: true }).click()
-    await page.getByRole('button', { name: '选择模型与 API', exact: true }).click()
+    await page.getByRole('button', { name: /^选择模型与 API/ }).click()
     await page.getByLabel('API 配置', { exact: true }).selectOption({ label: '主密钥' })
     await page.getByLabel('当前模型', { exact: true }).fill('deepseek-reasoner')
-    await page.getByRole('button', { name: '选择模型与 API', exact: true }).click()
+    await page.getByRole('button', { name: /^选择模型与 API/ }).click()
     assert.equal(await page.getByLabel('当前模型', { exact: true }).isVisible(), false)
     await page.getByRole('button', { name: '添加附件或导入', exact: true }).click()
     await page.getByRole('button', { name: '上传文件', exact: true }).waitFor()
@@ -112,7 +113,7 @@ try {
     await page.getByRole('button', { name: '发送', exact: true }).click()
     await page.getByText('即将应用 1 项操作', { exact: true }).waitFor()
     assert.ok(await page.getByLabel('发送给 Agent').isVisible(), 'Preview must keep Agent open')
-    await page.getByRole('button', { name: '确认应用到存档', exact: true }).click()
+    await page.getByRole('button', { name: '确认删除 1 项', exact: true }).click()
     await page.waitForFunction(n => JSON.parse(localStorage.getItem('eventStore')).events.length === n, before)
     assert.equal(await page.getByRole('alert').count(), 0)
     mode = 'import'
@@ -141,7 +142,7 @@ try {
     await row.getByRole('menuitem', { name: '重命名', exact: true }).click()
     await row.getByRole('textbox').fill('实验计划'); await row.getByRole('textbox').press('Enter')
     await page.screenshot({ path: resolve(output, 'history-' + width + '.png') })
-    await row.getByRole('button', { name: '打开对话：实验计划', exact: true }).click()
+    await row.getByRole('button', { name: /^打开对话：\s*实验计划/ }).click()
     assert.equal(await page.getByLabel('发送给 Agent').inputValue(), '第一段未发送草稿')
     await page.getByText('已应用到日程，可整体撤销。', { exact: true }).last().waitFor()
     await page.getByRole('button', { name: '最小化 Agent', exact: true }).click()
@@ -248,12 +249,14 @@ try {
     assert.equal(await page.locator('[data-history-id]').count(), 1)
     await page.getByRole('button', { name: '对话操作：第二段独立对话', exact: true }).click()
     await page.getByRole('menuitem', { name: '删除对话：第二段独立对话', exact: true }).click()
+    assert.equal(await page.locator('[data-history-id]').count(), 1, 'The conversation still exists until confirmation')
+    await page.getByRole('button', { name: '确认删除对话', exact: true }).click()
     await page.getByLabel('搜索历史对话').fill('')
     assert.equal(await page.locator('[data-history-id]').count(), 1)
     await page.getByLabel('搜索历史对话').fill('不存在的关键词')
     await page.getByText('没有找到相关对话', { exact: true }).waitFor()
     await page.getByRole('button', { name: '清空对话搜索', exact: true }).click()
-    await page.getByRole('button', { name: '继续当前对话：实验计划', exact: true }).click()
+    await page.getByRole('button', { name: /^继续当前对话：\s*实验计划/ }).click()
     await page.keyboard.press('Escape'); await windowBox.waitFor({ state: 'hidden' })
     await openAgent(); await page.evaluate(() => history.back()); await windowBox.waitFor({ state: 'hidden' })
     // Use a synthetic profile only. Assert the actual request and independently restored thread state.
@@ -264,7 +267,7 @@ try {
       await route.fulfill({ json: { output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }] } })
     })
     await openAgent()
-    const chip = page.getByRole('button', { name: '选择模型与 API', exact: true })
+    const chip = page.getByRole('button', { name: /^选择模型与 API/ })
     const model = page.getByLabel('当前模型', { exact: true })
     const level = name => page.getByRole('group', { name: '推理强度' }).getByRole('button', { name, exact: true })
     await chip.click()

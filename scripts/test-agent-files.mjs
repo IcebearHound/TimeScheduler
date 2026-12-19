@@ -1,4 +1,4 @@
-import { openAgentFromWorkspace } from './ui-actions.mjs'
+import { openAgentFromWorkspace, openNewAgentSettings } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -37,6 +37,7 @@ try {
     })
     await page.goto(`http://127.0.0.1:${server.address().port}/TimeScheduler/`)
     await openAgentFromWorkspace(page, width < 500)
+    await openNewAgentSettings(page)
     const agent = page.getByRole('dialog', { name: '日程 Agent', exact: true })
     const settings = agent.getByRole('region', { name: 'API 配置', exact: true })
     await settings.waitFor()
@@ -67,6 +68,19 @@ try {
     await settings.waitFor({ state: 'hidden' })
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '发送给 Agent')
     assert.equal(await page.locator('[data-right-sidebar]').getByText('外部 MCP 连接', { exact: true }).count(), 0)
+    await agent.getByLabel('发送给 Agent').evaluate(input => {
+      const drop = new DataTransfer()
+      drop.items.add(new File(['just a fixture'], '拖入的.txt', { type: 'text/plain' }))
+      input.dispatchEvent(new DragEvent('drop', { dataTransfer: drop, bubbles: true, cancelable: true }))
+    })
+    await agent.getByRole('button', { name: '移除附件：拖入的.txt' }).click()
+    await agent.getByLabel('发送给 Agent').evaluate(input => {
+      const clipboard = new DataTransfer()
+      clipboard.items.add(new File(['another fixture'], '粘贴的.txt', { type: 'text/plain' }))
+      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+    })
+    await agent.getByRole('button', { name: '移除附件：粘贴的.txt' }).click()
+    assert.equal(payloads.length, 0, 'Attachments are kept local until the user sends the message')
     const fileInput = page.getByLabel('上传 Agent 附件'), name = '课程.txt'
     await fileInput.setInputFiles([{ name, mimeType: 'text/plain', buffer: Buffer.from('附件内容：周一 19:00 图形学实验') }, { name: '课表.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6AAAAAElFTkSuQmCC', 'base64') }, { name: '课程.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n% synthetic upload fixture') }])
     await page.getByRole('button', { name: '移除附件：课程.txt' }).waitFor()

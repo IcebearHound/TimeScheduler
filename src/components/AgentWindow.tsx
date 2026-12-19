@@ -1,11 +1,22 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Maximize2, Minimize2, Minus, Sparkles, X, PanelLeftOpen, PanelRightOpen, Move } from 'lucide-react'
-import IntegrationPanel from './IntegrationPanel'
+import { Check, Maximize2, Minimize2, Minus, Sparkles, X, PanelLeftOpen, PanelRightOpen, Move } from 'lucide-react'
+import AgentWorkspace from './agent/AgentWorkspace'
+import useAgentHistory from '../stores/agentHistoryStore'
 import useUIStore from '../stores/uiStore'
 import useLayoutStore from '../stores/layoutStore'
-import { restoreFocus } from '../utils/useFocusTrap'
+import useFocusTrap, { restoreFocus } from '../utils/useFocusTrap'
+import useDismissiblePanel from '../utils/useDismissiblePanel'
+import './agent/agent.css'
 
-const AgentContent = memo(IntegrationPanel)
+const AgentContent = memo(AgentWorkspace)
+function WindowTitle() {
+  const name = useAgentHistory(s => s.threads.find(t => t.id === s.activeId)?.title)
+  const title = !name || name === '新对话' ? '日程 Agent' : name
+  return <h2 title={title}><Sparkles size={18} strokeWidth={2.1} />
+    <span className="agent-window-title">{title}</span>
+    <span className="agent-window-short-title">日程 Agent</span>
+  </h2>
+}
 const resizeEdges = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const
 type ResizeBox = { x: number; y: number; width: number; height: number }
 
@@ -26,9 +37,29 @@ export default function AgentWindow() {
   const restoreDock = useRef(dock)
   const [view, setView] = useState(() => ({ width: innerWidth, height: window.visualViewport?.height || innerHeight, top: window.visualViewport?.offsetTop || 0 }))
   const root = useRef<HTMLDivElement>(null), previous = useRef<HTMLElement | null>(null)
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
+  const dockOptions = useRef<HTMLDivElement>(null)
+  const dockButton = useRef<HTMLButtonElement>(null)
+  useDismissiblePanel(dockOptions, dockMenu, () => { setDockMenu(false); dockButton.current?.focus() })
+  const modal = open && !minimized && (mobile || expanded)
+  useFocusTrap(root, modal)
+  useEffect(() => {
+    if (!open || mobile) setDockMenu(false)
+    if (!dockMenu) return
+    const outside = (e: PointerEvent) => {
+      if (!dockOptions.current?.contains(e.target as Node) && !dockButton.current?.contains(e.target as Node)) setDockMenu(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open, mobile, dockMenu])
   const drag = useRef<{ id: number; x: number; y: number; grabX: number; grabY: number; moved: boolean; originalDock: typeof dock; originalExpanded: boolean; originalPosition: typeof position; target: 'left' | 'right' | null; position: typeof position } | null>(null)
   const docked = !mobile && dock !== 'floating' && !expanded
-  useEffect(() => { if (open) { setMounted(true); setMinimized(false); previous.current = document.activeElement as HTMLElement; if (mobile) useUIStore.getState().setIsRightPanelOpen(false) } }, [open, mobile])
+  useLayoutEffect(() => {
+    if (!open) return
+    if (!root.current?.contains(document.activeElement)) previous.current = document.activeElement as HTMLElement
+    setMounted(true); setMinimized(false)
+    if (mobile) useUIStore.getState().setIsRightPanelOpen(false)
+  }, [open, mobile])
   useEffect(() => {
     const resize = () => { setView({ width: innerWidth, height: window.visualViewport?.height || innerHeight, top: window.visualViewport?.offsetTop || 0 }) }
     window.addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize); window.visualViewport?.addEventListener('scroll', resize)
@@ -46,16 +77,22 @@ export default function AgentWindow() {
   }, [open, docked, dock])
   useEffect(() => {
     const node = root.current
-    const dismiss = () => setOpen(false)
+    const dismiss = () => { setOpen(false); restoreFocus(previous.current) }
     node?.addEventListener('panel-dismiss', dismiss)
-    if (open && !minimized) node?.focus({ preventScroll: true })
+    if (node && open && !minimized) {
+      const input = !mobile && !node.querySelector('.agent-review') && node.querySelector('textarea.agent-prompt-input')
+      const target = input instanceof HTMLTextAreaElement && input.getClientRects().length ? input : node
+      target.focus({ preventScroll: true })
+    }
     return () => node?.removeEventListener('panel-dismiss', dismiss)
-  }, [open, mounted, minimized, setOpen])
+  }, [open, mounted, minimized, setOpen, mobile])
   const close = () => { setDockMenu(false); setOpen(false); restoreFocus(previous.current) }
-  const floatWidth = Math.min(view.width - 24, expanded ? 1000 : mobile ? 480 : size.width), floatHeight = Math.min(view.height - 24, expanded ? view.height - 24 : mobile ? 740 : size.height)
+  const phone = mobile && view.width <= 600
+  const floatWidth = phone ? view.width : Math.min(view.width - 24, mobile ? 620 : expanded ? 960 : size.width)
+  const floatHeight = phone ? view.height : Math.min(view.height - 24, mobile ? 860 : expanded ? view.height - 48 : size.height)
   const width = docked && slot ? slot.width : floatWidth, height = docked && slot ? slot.height : floatHeight
-  const left = mobile ? 12 : docked && slot ? slot.x : Math.max(0, Math.min(view.width - width, position?.x ?? view.width - width - 24))
-  const top = mobile ? view.top + 12 : docked && slot ? slot.y : Math.max(view.top, Math.min(view.top + view.height - height, position?.y ?? Math.max(12, (view.height - height) / 2)))
+  const left = mobile || expanded ? (view.width - width) / 2 : docked && slot ? slot.x : Math.max(0, Math.min(view.width - width, position?.x ?? view.width - width - 24))
+  const top = mobile || expanded ? view.top + (view.height - height) / 2 : docked && slot ? slot.y : Math.max(view.top, Math.min(view.top + view.height - height, position?.y ?? Math.max(12, (view.height - height) / 2)))
   const chooseDock = (next: typeof dock) => { setExpanded(false); setDockMenu(false); setDock(next) }
   const finishDrag = (cancelled = false) => {
     cancelFrame()
@@ -77,9 +114,10 @@ export default function AgentWindow() {
   return <>
     {dropTarget && <div aria-label={`松开吸附到${dropTarget === 'left' ? '左' : '右'}边栏`} data-agent-drop-target={dropTarget} className="pointer-events-none fixed bottom-3 top-16 z-[49] flex w-64 items-center justify-center rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-100/60 text-sm font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300" style={{ [dropTarget]: 8 }}>松开吸附到{dropTarget === 'left' ? '左' : '右'}边栏</div>}
     {minimized && <button className="agent-restore workspace-button primary" onClick={() => setOpen(true)}><Sparkles size={18} />恢复 Agent</button>}
-    {mounted && <div ref={root} role="dialog" aria-label="日程 Agent" tabIndex={-1} data-agent-window data-agent-dock={mobile ? 'mobile' : docked ? dock : 'floating'} data-dismiss-panel={open && !minimized ? '' : undefined}
+    {mounted && <div className={modal ? 'agent-scrim' : 'contents'} onClick={e => { if (modal && e.target === e.currentTarget) close() }}>
+    <div ref={root} role="dialog" aria-label="日程 Agent" aria-modal={modal || undefined} tabIndex={-1} data-agent-window data-agent-dock={mobile ? 'mobile' : docked ? dock : 'floating'} data-dismiss-panel={open && !minimized ? '' : undefined}
       onKeyDown={e => { if (e.key !== 'Escape') e.stopPropagation() }}
-      className={`agent-window ${docked ? 'is-docked' : ''}`} style={{ display: open && !minimized ? 'flex' : 'none', width, height, left: 0, top: 0, transform: `translate3d(${left}px, ${top}px, 0)` }}>
+      className={`agent-window ${docked ? 'is-docked' : phone ? 'is-phone' : ''}`} style={{ display: open && !minimized ? 'flex' : 'none', width, height, left: 0, top: 0, transform: `translate3d(${left}px, ${top}px, 0)` }}>
       <header className="agent-window-header relative" title={mobile ? '日程 Agent' : '拖动标题栏移动，靠近屏幕左右边缘可吸附'} onPointerDown={e => {
         if (mobile || e.button !== 0 || (e.target as HTMLElement).closest('button')) return
         const box = root.current!.getBoundingClientRect(); drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, grabX: e.clientX - box.left, grabY: e.clientY - box.top, moved: false, originalDock: dock, originalExpanded: expanded, originalPosition: position, target: null, position }; setDockMenu(false); e.currentTarget.setPointerCapture(e.pointerId)
@@ -98,14 +136,22 @@ export default function AgentWindow() {
         }
         queueFrame(() => { setPosition(d.position); setDropTarget(d.target) })
       }} onPointerUp={e => { finishDrag(); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }} onPointerCancel={() => finishDrag(true)} onLostPointerCapture={() => { if (drag.current) finishDrag(true) }}>
-        <h2 className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold"><Sparkles size={16} className="shrink-0" />Agent</h2>
-        {!mobile && <button aria-label="Agent 停靠位置" aria-expanded={dockMenu} onClick={() => setDockMenu(!dockMenu)}>{dock === 'left' ? <PanelLeftOpen size={16} /> : dock === 'right' ? <PanelRightOpen size={16} /> : <Move size={16} />}</button>}
-        <button aria-label="最小化 Agent" onClick={() => { setMinimized(true); setOpen(false) }}><Minus size={17} /></button>
-        {!mobile && <button aria-label={expanded ? '还原 Agent 大小' : '放大 Agent'} onClick={() => { if (expanded) { setExpanded(false); setDock(restoreDock.current) } else { restoreDock.current = dock; setDock('floating'); setExpanded(true) } }}>{expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>}
-        <button aria-label="关闭 Agent" onClick={close}><X size={18} /></button>
+        <WindowTitle />
+        <div ref={setToolbar} className="agent-toolbar" />
+        <span className="agent-divider" />
+        {!mobile && <button ref={dockButton} aria-label="Agent 停靠位置" title="停靠位置" aria-expanded={dockMenu} onClick={() => setDockMenu(!dockMenu)}>{dock === 'left' ? <PanelLeftOpen size={16} /> : dock === 'right' ? <PanelRightOpen size={16} /> : <Move size={16} />}</button>}
+        <button aria-label="最小化 Agent" title="最小化" onClick={() => { setMinimized(true); setOpen(false) }}><Minus size={17} /></button>
+        {!mobile && <button aria-label={expanded ? '还原 Agent 大小' : '放大 Agent'} title={expanded ? '还原大小' : '放大'} onClick={() => { if (expanded) { setExpanded(false); setDock(restoreDock.current) } else { restoreDock.current = dock; setDock('floating'); setExpanded(true) } }}>{expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>}
+        <button aria-label="关闭 Agent" title="关闭" onClick={close}><X size={18} /></button>
       </header>
-      {dockMenu && <div role="menu" aria-label="Agent 停靠位置" className="absolute right-2 top-12 z-50 rounded-xl border bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">{(['left', 'right', 'floating'] as const).map(value => <button key={value} role="menuitem" className="task-menu-item" onClick={() => chooseDock(value)}>{value === 'left' ? <PanelLeftOpen size={14} /> : value === 'right' ? <PanelRightOpen size={14} /> : <Move size={14} />}{value === 'left' ? '吸附左边栏' : value === 'right' ? '吸附右边栏' : '自由悬浮'}</button>)}</div>}
-      <div className="min-h-0 flex-1 overflow-hidden"><AgentContent /></div>
+      {dockMenu && <div ref={dockOptions} role="menu" aria-label="Agent 停靠位置" className="agent-popover agent-dock-menu">
+        {(['left', 'right', 'floating'] as const).map(value => <button key={value} role="menuitem" className="agent-menu-item" onClick={() => chooseDock(value)}>
+          {value === 'left' ? <PanelLeftOpen size={16} /> : value === 'right' ? <PanelRightOpen size={16} /> : <Move size={16} />}
+          {value === 'left' ? '吸附左边栏' : value === 'right' ? '吸附右边栏' : '自由悬浮'}
+          {value === dock && <Check size={15} />}
+        </button>)}
+      </div>}
+      <AgentContent toolbar={toolbar} />
       {!mobile && !docked && !expanded && resizeEdges.map(edge => <div key={edge} data-agent-resize={edge} aria-label={`调整 Agent 大小 ${edge}`} className={`agent-resize-handle agent-resize-${edge}`} onPointerDown={e => {
         if (e.button !== 0) return
         e.preventDefault(); e.stopPropagation()
@@ -124,6 +170,6 @@ export default function AgentWindow() {
         r.next = { x, y, width: right - x, height: bottom - y }
         queueFrame(() => { setPosition({ x: r.next.x, y: r.next.y }); setSize({ width: r.next.width, height: r.next.height }) })
       }} onPointerUp={e => { finishResize(); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }} onPointerCancel={() => finishResize(true)} onLostPointerCapture={() => { if (resizing.current) finishResize(true) }} />)}
-    </div>}
+    </div></div>}
   </>
 }

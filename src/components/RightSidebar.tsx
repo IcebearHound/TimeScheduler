@@ -19,6 +19,7 @@ export default function RightSidebar() {
   const open = useUIStore(s => s.openRightPanelTab)
   const setExpanded = useUIStore(s => s.setRightPanelExpanded)
   const isMobile = useLayoutStore(s => s.isMobile)
+  const showingAgent = agentOpen && agentDock === 'right' && !isMobile
   const root = useRef<HTMLDivElement>(null)
   const expandButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -40,17 +41,17 @@ export default function RightSidebar() {
   return <div ref={root} data-right-sidebar role={expanded && !isMobile ? 'dialog' : undefined} aria-modal={expanded && !isMobile ? true : undefined} aria-label="待办与课程任务" className="sidebar-workspace">
     <div className="sidebar-nav-row">
       <nav aria-label="右边栏栏目" className="sidebar-navigation">
-        <button className="sidebar-tab" aria-pressed={tab === 'todo'} onClick={() => open('todo')}><CheckSquare size={16} aria-hidden="true" />待办</button>
-        <button className="sidebar-tab" aria-pressed={tab === 'assignments'} onClick={() => open('assignments')}><FlaskConical size={16} aria-hidden="true" />实验作业</button>
-        <button className="sidebar-tab" aria-pressed={tab === 'overview'} onClick={() => open('overview')}><BookOpen size={16} aria-hidden="true" />课程概览</button>
-        <button className="sidebar-tab" aria-pressed={agentOpen} onClick={() => open('ai')}><Sparkles size={16} aria-hidden="true" />Agent</button>
-        {selected && <button className="sidebar-tab" aria-pressed={tab === 'details'} onClick={() => open('details')}><Info size={16} aria-hidden="true" />详情</button>}
+        <button className="sidebar-tab" aria-pressed={!showingAgent && tab === 'todo'} onClick={() => open('todo')}><CheckSquare size={16} aria-hidden="true" />待办</button>
+        <button className="sidebar-tab" aria-pressed={!showingAgent && tab === 'assignments'} onClick={() => open('assignments')}><FlaskConical size={16} aria-hidden="true" />实验作业</button>
+        <button className="sidebar-tab" aria-pressed={!showingAgent && tab === 'overview'} onClick={() => open('overview')}><BookOpen size={16} aria-hidden="true" />课程概览</button>
+        <button className="sidebar-tab" aria-pressed={showingAgent} onClick={() => open('ai')}><Sparkles size={16} aria-hidden="true" />Agent</button>
+        {selected && <button className="sidebar-tab" aria-pressed={!showingAgent && tab === 'details'} onClick={() => open('details')}><Info size={16} aria-hidden="true" />详情</button>}
       </nav>
       {(isMobile || !(agentOpen && agentDock === 'right')) && <button ref={expandButton} className="sidebar-panel-action" title={expanded ? '退出全屏' : '全屏放大'} aria-label={expanded ? '退出全屏' : '全屏放大'} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>}
       {!isMobile && <button className="sidebar-panel-action" title="收起详情面板" aria-label="收起详情面板" onClick={() => { useUIStore.getState().setIsRightPanelOpen(false); if (agentDock === 'right') useUIStore.getState().setIsAgentOpen(false) }}><PanelRightClose size={17} /></button>}
     </div>
     <div className="min-h-0 flex-1 overflow-hidden" data-agent-dock-slot="right">
-      <div className="h-full" style={{ visibility: agentOpen && agentDock === 'right' && !isMobile ? 'hidden' : undefined }}>
+      <div className="h-full" style={{ visibility: showingAgent ? 'hidden' : undefined }}>
       <Suspense fallback={<LoadingState />}>
       {tab === 'todo' && <div className="sidebar-todo h-full overflow-y-auto"><TodoView embedded /></div>}
       {tab === 'assignments' && <div className="assignment-scroll h-full overflow-y-auto p-3"><AssignmentPanel /></div>}

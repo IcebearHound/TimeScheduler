@@ -1,4 +1,4 @@
-import { openAgentFromWorkspace } from './ui-actions.mjs'
+import { openAgentFromWorkspace, openNewAgentSettings } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -32,6 +32,7 @@ try {
     })
     await page.goto(`http://127.0.0.1:${server.address().port}/TimeScheduler/`)
     await openAgentFromWorkspace(page, width < 500)
+    await openNewAgentSettings(page)
     await page.getByLabel('配置名称', { exact: true }).fill('网页意图测试')
     await page.getByLabel('API Key', { exact: true }).fill('synthetic')
     await page.getByRole('button', { name: '保存配置', exact: true }).click()

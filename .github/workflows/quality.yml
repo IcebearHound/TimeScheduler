@@ -28,6 +28,14 @@ jobs:
       - run: npm audit --audit-level=moderate
       - run: npx playwright install --with-deps chromium
       - run: npm run test:ui
+      - name: Test Agent planning and model workflows
+        run: |
+          node scripts/test-agent-planning.mjs
+          node scripts/test-agent-layout.mjs
+          node scripts/test-browser-ai.mjs
+          node scripts/test-agent-files.mjs
+          node scripts/test-agent-web-intent.mjs
+          npm run test:ai-relay
       - run: npm run test:cloud
       - uses: actions/upload-artifact@v4
         if: always()

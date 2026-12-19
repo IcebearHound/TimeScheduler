@@ -1,4 +1,4 @@
-import { openAgentFromWorkspace } from './ui-actions.mjs'
+import { openAgentFromWorkspace, openNewAgentSettings } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -55,12 +55,12 @@ try {
     await openAI()
     assert.ok(!(await page.locator('body').innerText()).includes('npm'))
     for (const preset of ['deepseek', 'anthropic', 'gemini']) {
-      await page.waitForFunction(() => document.querySelector('[aria-label="API 配置"]')?.disabled === false)
-      if (!await page.getByLabel('配置名称', { exact: true }).isVisible()) {
-        await page.getByRole('button', { name: '选择模型与 API', exact: true }).click()
+      if (preset === 'deepseek') await openNewAgentSettings(page)
+      else {
+        await page.getByRole('button', { name: /^选择模型与 API/ }).click()
         await page.getByRole('button', { name: '管理 API 配置', exact: true }).click()
+        await page.getByRole('button', { name: '＋ 添加 API Key', exact: true }).click()
       }
-      if (preset !== 'deepseek') await page.getByRole('button', { name: '＋ 添加 API Key', exact: true }).click()
       await page.getByLabel('AI 服务商').selectOption(preset)
       await page.getByLabel('API Key', { exact: true }).fill('synthetic-api-key')
       await page.getByRole('button', { name: '保存配置', exact: true }).click()
@@ -96,16 +96,25 @@ try {
     responseMode = 'slow'
     const userMessagesBeforeCancel = await page.evaluate(() => JSON.parse(localStorage.getItem('time-scheduler-agent-history-v1')).threads.flatMap(t => t.messages).filter(m => m.role === 'user').length)
     await page.getByRole('button', { name: '发送', exact: true }).click()
+    await page.getByLabel('发送给 Agent').fill('下一条问题先保留在草稿中')
     await page.getByRole('button', { name: '取消请求', exact: true }).click()
-    await page.getByText('请求已取消或超时', { exact: true }).waitFor()
+    await page.getByText('请求已取消', { exact: true }).waitFor()
+    assert.equal(await page.getByLabel('发送给 Agent').inputValue(), '下一条问题先保留在草稿中')
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('time-scheduler-agent-history-v1')).threads.flatMap(t => t.messages).filter(m => m.role === 'user').length), userMessagesBeforeCancel + 1, 'Stopping generation must not submit the form again')
     responseMode = 'ok'
-    await page.getByRole('button', { name: '发送', exact: true }).click()
+    await page.getByRole('button', { name: '重试', exact: true }).click()
     await page.getByText('即将应用 1 项操作', { exact: true }).waitFor()
+    assert.equal(await page.getByLabel('发送给 Agent').inputValue(), '下一条问题先保留在草稿中')
+    await page.getByLabel('发送给 Agent').fill('')
     await page.getByRole('button', { name: '取消预览', exact: true }).click()
-    await page.getByRole('button', { name: '选择模型与 API', exact: true }).click()
+    await page.getByText('预览已取消', { exact: true }).waitFor()
+    await page.getByRole('button', { name: /^选择模型与 API/ }).click()
     await page.getByRole('button', { name: '管理 API 配置', exact: true }).click()
-    for (let remaining = 3; remaining > 0; remaining--) { await page.getByRole('button', { name: '删除', exact: true }).first().click(); await page.waitForFunction(n => [...document.querySelectorAll('button')].filter(b => b.textContent === '删除').length === n, remaining - 1) }
+    for (let remaining = 3; remaining > 0; remaining--) {
+      await page.getByRole('button', { name: '删除', exact: true }).first().click()
+      await page.getByRole('button', { name: '确认删除配置', exact: true }).click()
+      await page.waitForFunction(n => [...document.querySelectorAll('#ai-settings button')].filter(b => b.textContent === '删除').length === n, remaining - 1)
+    }
     await page.getByRole('button', { name: '关闭 API 配置，返回对话', exact: true }).click()
     assert.equal(await page.getByRole('button', { name: '发送', exact: true }).isDisabled(), true)
     await page.screenshot({ path: resolve(output, `ai-${width}.png`) })

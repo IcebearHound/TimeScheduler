@@ -1,4 +1,4 @@
-import { openAgentFromWorkspace } from './ui-actions.mjs'
+import { openAgentFromWorkspace, openNewAgentSettings } from './ui-actions.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -18,7 +18,7 @@ globalThis.fetch = async (url, init) => {
   assert.equal(init.redirect, 'error')
   const { archive } = JSON.parse(JSON.parse(init.body).messages[1].content)
   const action = { op: 'create_event', event: { name: '转发 AI 任务', startTime: '2026-09-18T10:00:00+08:00', endTime: '2026-09-18T11:00:00+08:00', chainId: '', typeId: archive.eventTypes[0].id, reminders: [], properties: {}, isHighlight: false, priority: 0 } }
-  return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ actions: [action] }) } }] }))
+  return Response.json({ choices: [{ message: { content: JSON.stringify({ intent: 'edit', message: '请核对转发任务。', actions: [action] }) } }] })
 }
 const server = createServer(async (req, res) => {
   try {
@@ -47,15 +47,21 @@ try {
   await page.addInitScript(() => { localStorage.setItem('hasSeenWelcomeGuide', 'true'); localStorage.setItem('notificationPromptSeen', 'true') })
   await page.goto(env.APP_URL)
   await openAgentFromWorkspace(page, true)
+  await openNewAgentSettings(page)
   await page.getByLabel('API Key', { exact: true }).fill('synthetic-relay-key')
-  await page.getByLabel('用自然语言安排日程').fill('添加转发任务')
-  await page.getByRole('button', { name: '生成操作预览', exact: true }).click()
+  await page.getByRole('button', { name: '保存配置', exact: true }).click()
+  await page.getByText('已加密保存，可继续对话', { exact: true }).waitFor()
+  await page.getByRole('button', { name: '完成配置', exact: true }).click()
+  await page.getByLabel('发送给 Agent').fill('添加转发任务')
+  await page.getByRole('button', { name: '发送', exact: true }).click()
   await page.getByText('即将应用 1 项操作', { exact: true }).waitFor()
   assert.equal(upstream.length, 1)
   assert.ok(browserRequests.some(url => url.endsWith('/ai/propose')))
   assert.ok(!browserRequests.some(url => url.startsWith('https://api.deepseek.com') || url.includes(':4318')))
   await page.getByRole('button', { name: '确认应用到存档', exact: true }).click()
-  await page.getByText('AI 操作已写入当前存档，可整体撤销', { exact: true }).waitFor()
+  await page.locator('[data-agent-window]').waitFor({ state: 'hidden' })
+  await openAgentFromWorkspace(page, true)
+  await page.getByText('已应用到日程，可整体撤销。', { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('eventStore')).events[0][1].name), '转发 AI 任务')
   assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes('synthetic-relay-key'))
   assert.deepEqual(errors, [])

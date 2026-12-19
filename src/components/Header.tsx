@@ -8,6 +8,7 @@ import { CalendarFilter, ViewSwitch } from './CalendarToolbar'
 export default function Header() {
   const leftOpen = useUIStore(s => s.isLeftSidebarOpen && !(s.isAgentOpen && s.agentDock === 'left'))
   const rightOpen = useUIStore(s => s.isRightPanelOpen || (s.isAgentOpen && s.agentDock === 'right'))
+  const agentOpen = useUIStore(s => s.isAgentOpen)
   const canUndo = useEventStore(s => s.canUndo), canRedo = useEventStore(s => s.canRedo)
   return <header className="app-header">
     <div className="header-identity">
@@ -31,7 +32,7 @@ export default function Header() {
       <button className="header-primary" onClick={openNewEvent}><Plus size={17} />新建</button>
       <button className="header-action" title="导入课表" onClick={() => useUIStore.getState().setIsImportDialogOpen(true)}><Download size={16} />导入</button>
       <button className="header-action" aria-label="独立待办窗口" title="独立待办窗口" onClick={() => useUIStore.getState().setIsTodoModalOpen(true)}><ListTodo size={16} />待办</button>
-      <button aria-label="日程 Agent · AI / MCP" title="日程 Agent · AI / MCP" className="header-action" onClick={() => useUIStore.getState().openRightPanelTab('ai')}><Sparkles size={16} />Agent</button>
+      <button aria-label="日程 Agent · AI / MCP" title="日程 Agent · AI / MCP" aria-expanded={agentOpen} className="header-action" onClick={() => agentOpen ? useUIStore.getState().setIsAgentOpen(false) : useUIStore.getState().openRightPanelTab('ai')}><Sparkles size={16} />Agent</button>
       <div className="header-history" role="group" aria-label="编辑历史">
         <button className="header-icon" aria-label="撤销" title="撤销 Ctrl+Z" disabled={!canUndo} onClick={() => runHistory('undo')}><Undo2 size={17} /></button>
         <button className="header-icon" aria-label="重做" title="重做 Ctrl+Y" disabled={!canRedo} onClick={() => runHistory('redo')}><Redo2 size={17} /></button>

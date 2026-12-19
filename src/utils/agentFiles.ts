@@ -1,5 +1,4 @@
 import { AgentAttachment } from '../integrations/attachments'
-import * as XLSX from 'xlsx'
 
 export const agentFileAccept = '.txt,.md,.csv,.tsv,.json,.ics,.xlsx,.xls,.pdf,.png,.jpg,.jpeg,.webp'
 export async function readAgentFile(file: File): Promise<AgentAttachment> {
@@ -20,6 +19,7 @@ export async function readAgentFile(file: File): Promise<AgentAttachment> {
   }
   let text: string
   if (['xlsx', 'xls'].includes(ext)) {
+    const XLSX = await import('xlsx')
     const book = XLSX.read(bytes, { type: 'array' })
     text = book.SheetNames.map(sheet => `工作表：${sheet}\n${XLSX.utils.sheet_to_csv(book.Sheets[sheet], { FS: '\t' })}`).join('\n\n')
   } else if (['txt', 'md', 'csv', 'tsv', 'json', 'ics'].includes(ext)) {

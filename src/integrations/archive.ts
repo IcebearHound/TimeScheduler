@@ -46,8 +46,11 @@ export async function applyActions(actions: unknown, expectedRevision: string, p
     })
     if (!unchangedDeletion) throw new Error('存档已变化，请重新生成预览；本次尚未应用任何修改')
   }
-  if (JSON.stringify(captureArchive()) !== serialized) throw new Error('存档正在变化，请再次确认；本次尚未应用任何修改')
   const after = projectActions(before, actions, () => crypto.randomUUID())
+  const nextRevision = await snapshotRevision(after)
+  // No asynchronous gap between the final version check, the write and handing
+  // the transaction back to its caller (which may expose a scoped undo).
+  if (JSON.stringify(captureArchive()) !== serialized) throw new Error('存档正在变化，请再次确认；本次尚未应用任何修改')
   installArchive(after, '批量应用事件操作')
-  return { snapshot: after, revision: await snapshotRevision(after) }
+  return { snapshot: after, revision: nextRevision }
 }

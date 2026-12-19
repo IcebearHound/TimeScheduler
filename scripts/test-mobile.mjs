@@ -87,7 +87,7 @@ try {
   await visible(page.getByPlaceholder(/搜索/).first()); await page.keyboard.press('Escape')
   await page.getByRole('button', { name: '工具', exact: true }).click()
   await visible(page.getByRole('button', { name: '导入课表', exact: true }))
-  await visible(page.getByRole('button', { name: 'AI / MCP', exact: true }))
+  await visible(page.getByRole('button', { name: '日程 Agent · AI / MCP', exact: true }))
   await visible(page.getByRole('button', { name: '撤销', exact: true }))
   await page.getByRole('button', { name: '撤销', exact: true }).click()
   await page.getByRole('button', { name: '重做', exact: true }).click()
