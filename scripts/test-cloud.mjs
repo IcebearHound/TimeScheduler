@@ -284,7 +284,8 @@ try {
   const openDirect = async page => {
     await page.getByRole('button', { name: '用户', exact: true }).click()
     await page.getByRole('button', { name: '云同步', exact: true }).click()
-    await page.getByRole('dialog', { name: '云同步' }).waitFor()
+    const dialog = page.getByRole('dialog', { name: '云同步' })
+    await dialog.getByRole('note').filter({ hasText: '在中国大陆使用云同步，请先开启代理。' }).waitFor()
   }
   const check = async (page, value = token) => {
     await page.getByLabel('GitHub 令牌').fill(value)
