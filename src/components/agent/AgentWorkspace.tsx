@@ -121,7 +121,8 @@ export default function AgentWorkspace({ toolbar }: { toolbar: HTMLDivElement | 
           }}>
           <div className="agent-flow">
             {!hasMessages ?
-              visible && page === 'chat' && <AgentHome ask={text => void session.sendLocal(text)} plan={() => session.plan()} insert={insert} local={models.local} /> :
+              visible && page === 'chat' && <AgentHome ask={text => void session.sendLocal(text)} plan={() => session.plan()}
+                prepare={id => void session.eventAction(id, 'prepare')} insert={insert} local={models.local} /> :
               <AgentMessages key={active.id} session={session} insert={insert} />}
             {proposal && <AgentReview key={active.messages.length} proposal={proposal} busy={busy} onApply={session.apply} onDiscard={session.discard} />}
             {busy && <p role="status" className="agent-progress"><Loader2 size={15} className="animate-spin" />{stage}</p>}

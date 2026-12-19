@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { AlarmClock, ArrowUp, CalendarDays, ChevronDown, Clock3, FileText, Globe, HardDrive, Layers, Link2, Paperclip, Plus, Settings2, Sparkles, Square, X } from 'lucide-react'
+import { AlarmClock, ArrowUp, CalendarDays, ChevronDown, Clock3, FileText, Globe, GraduationCap, HardDrive, Layers, Link2, Paperclip, Plus, Settings2, Sparkles, Square, X } from 'lucide-react'
 import AgentModelPicker from '../AgentModelPicker'
 import useLayoutStore from '../../stores/layoutStore'
 import useUIStore from '../../stores/uiStore'
@@ -104,7 +104,7 @@ export default function AgentComposer({ session, input }: Props) {
     const el = input.current
     if (!el || !visible || page !== 'chat') return
     el.style.height = 'auto'
-    el.style.height = el.scrollHeight + 'px'
+    if (active.draft) el.style.height = el.scrollHeight + 'px'
   }, [active.draft, input, page, visible])
   const connect = () => { if (models.configs.profiles.length) toggle('model'); else configure() }
   const submit = () => {
@@ -126,6 +126,7 @@ export default function AgentComposer({ session, input }: Props) {
         <button className="agent-menu-item" onClick={() => { close(); plan() }}><Clock3 size={16} />找空档排自习</button>
         <button className="agent-menu-item" onClick={() => { close(); void sendLocal(localTools.today) }}><CalendarDays size={16} />查看今日日程</button>
         <button className="agent-menu-item" onClick={() => { close(); void sendLocal(localTools.deadlines) }}><AlarmClock size={16} />查看近期截止</button>
+        <button className="agent-menu-item" onClick={() => { close(); void sendLocal(localTools.exams) }}><GraduationCap size={16} />{localTools.exams}</button>
         <button className="agent-menu-item" onClick={() => { close(); void sendLocal(localTools.conflicts) }}><Layers size={16} />检查日程冲突</button>
       </fieldset>
       <hr />

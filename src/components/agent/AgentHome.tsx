@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react'
-import { AlarmClock, ArrowUpRight, CalendarPlus, ChevronRight, Clock3, Layers } from 'lucide-react'
+import { AlarmClock, ArrowUpRight, CalendarPlus, ChevronRight, Clock3, GraduationCap, Layers } from 'lucide-react'
 import { addDays, getStartOfDay, isSameDay } from '../../utils/dateUtils'
-import { clock, conflictingEvents, dayLabel, localTools, pendingDeadlines, quickExample } from '../../utils/agentLocal'
+import { clock, conflictingEvents, dayLabel, localTools, pendingTasks, quickExample } from '../../utils/agentLocal'
 import { nextAvailable } from '../../utils/availability'
 import type { Event } from '../../types/event'
 import useEventStore from '../../stores/eventStore'
@@ -70,6 +70,7 @@ function Today({ ask, now, events }: { ask: (text: string) => void; now: Date; e
 interface Props {
   ask: (text: string) => void
   plan: () => void
+  prepare: (id: string) => void
   insert: (text: string) => void
   local: boolean
 }
@@ -81,7 +82,7 @@ function useBrief() {
   const events = useMemo(() => [...items.values()], [items])
   // Task completion and skip rules only change with calendar data. Reuse the
   // eligibility list across clock ticks; the overdue boundary still moves.
-  const pending = useMemo(() => pendingDeadlines(events, [...types.values()], [...chains.values()], new Date()), [events, types, chains])
+  const pending = useMemo(() => pendingTasks(events, [...types.values()], [...chains.values()], new Date()), [events, types, chains])
   return useMemo(() => {
     const until = addDays(getStartOfDay(now), 7)
     const upcoming = events.filter(e => e.startTime < until && e.endTime > now)
@@ -89,14 +90,20 @@ function useBrief() {
     const day = slot && (isSameDay(slot.start, now) ? '今天' : isSameDay(slot.start, addDays(now, 1)) ? '明天' : dayLabel(slot.start))
     const free = slot ? `${day} ${clock(slot.start)}–${clock(slot.end)} 有空` : '未来 7 天没有整小时空档'
     const conflicts = conflictingEvents(upcoming).size
-    const late = pending.filter(t => t.due < +now).length
-    const due = pending.filter(t => t.due >= +now && t.due < +until).length
-    return { events, now, free, conflicts, late, due }
+    let late = 0, due = 0, exam: Event | undefined
+    for (const task of pending) {
+      if (task.due >= +until) continue
+      if (task.kind === '考试') {
+        if (task.due > +now && (!exam || task.due < +exam.startTime)) exam = task.event
+      } else if (task.due < +now) late++
+      else due++
+    }
+    return { events, now, free, conflicts, late, due, exam }
   }, [events, now, pending])
 }
 
-function AgentHome({ ask, plan, insert, local }: Props) {
-  const { events, now, free, conflicts, late, due } = useBrief()
+function AgentHome({ ask, plan, prepare, insert, local }: Props) {
+  const { events, now, free, conflicts, late, due, exam } = useBrief()
   const tools = [
     { label: '找空档排自习', description: free, icon: Clock3, action: plan },
     { label: '查看近期截止', icon: AlarmClock, action: () => ask(localTools.deadlines),
@@ -117,9 +124,13 @@ function AgentHome({ ask, plan, insert, local }: Props) {
         <ChevronRight size={16} />
       </button>)}
     </section>
-    <button className="agent-example" title="将示例填入输入框" onClick={() => insert(local ? quickExample : '帮我把明天的空档分成两段，每段安排 45 分钟复习。')}>
+    {exam ? <button className="agent-example agent-upcoming" title={exam.name + ' · 安排考前复习'} onClick={() => prepare(exam.id)}>
+      <GraduationCap size={17} />
+      <span className="truncate">{exam.startTime.getMonth() + 1}月{exam.startTime.getDate()}日 {clock(exam.startTime)} · {exam.name}</span>
+      <b>安排复习</b><ChevronRight size={14} />
+    </button> : <button className="agent-example" title="将示例填入输入框" onClick={() => insert(local ? quickExample : '帮我把明天的空档分成两段，每段安排 45 分钟复习。')}>
       <CalendarPlus size={16} /><span>试试：{local ? '明天 14:00 自习 @图书馆' : '用明天的空档安排两次复习'}</span><ArrowUpRight size={15} />
-    </button>
+    </button>}
   </div>
 }
 export default memo(AgentHome)

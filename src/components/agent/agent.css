@@ -151,6 +151,10 @@
 .agent-example:hover { color: var(--link); border-color: var(--link); }
 .agent-example svg:last-child { margin-left: auto; }
 .agent-example svg:first-child { color: var(--link); }
+.agent-upcoming { border-style: solid; min-height: 44px; }
+.agent-upcoming span { color: var(--ink); }
+.agent-upcoming b { margin-left: auto; white-space: nowrap; flex: none; color: var(--link); font-weight: 600; }
+.agent-upcoming svg:last-child { margin-left: -6px; color: var(--link); }
 
 /* Messages, structured results and changes */
 .agent-user { margin-top: 18px; display: flex; flex-direction: column; align-items: flex-end; }
@@ -182,6 +186,9 @@
 .agent-result[data-late=true] .agent-result-link span { color: var(--danger); }
 .agent-result[data-late=true] .agent-result-link::before { background: var(--danger); }
 .agent-result:hover, .agent-file:hover { background: var(--wash); }
+.agent-prepare { display: flex; align-items: center; gap: 6px; margin: 0 14px 8px; color: var(--link); min-height: 32px; font-weight: 550; font-size: 13px; }
+.agent-prepare:hover { text-decoration: underline; }
+.agent-window[data-agent-dock=mobile] .agent-prepare { min-height: 44px; margin-bottom: 2px; }
 .agent-result-tools { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; margin: 0 5px; padding: 3px 0; border-top: 1px solid var(--light-line); }
 .agent-result-tools button { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; min-height: 34px; border-radius: 7px; }
 .agent-result-tools button:hover { background: var(--hover); }
@@ -409,21 +416,25 @@
 @container agent (min-height: 431px) {
   .agent-window[data-agent-dock=mobile] .agent-popover { bottom: 111px; max-height: calc(100cqh - 175px); }
 }
-@container agent-log (max-height: 600px) {
+@container agent-log (max-height: 605px) {
   .agent-home { padding-top: 0; gap: 15px; }
   .agent-brief { gap: 10px; }
   .agent-calendar-mark { max-width: 90px; }
   .agent-tool { padding-block: 9px; }
   .agent-flow { padding-top: 12px; }
 }
-@container agent-log (max-height: 510px) {
-  .agent-example { display: none; }
+@container agent-log (max-height: 535px) {
   .agent-home { gap: 12px; }
   .agent-calendar-mark { max-width: 75px; }
   .agent-day { padding-block: 9px; }
   .agent-tool { padding-block: 7px; }
 }
-@container agent-log (max-height: 420px) {
+/* A live exam is an action, not an example. Keep it reachable on short screens. */
+@container agent-log (max-height: 495px) and (max-width: 579px) {
+  .agent-example:not(.agent-upcoming) { display: none; }
+  .agent-home:has(.agent-upcoming) .agent-tools h3 { display: none; }
+}
+@container agent-log (max-height: 465px) {
   .agent-home { gap: 10px; }
   .agent-greeting p { margin-bottom: 3px; }
   .agent-brief { gap: 6px; }
@@ -431,13 +442,18 @@
   .agent-track { margin-block: 12px 3px; }
   .agent-tools h3 { padding-bottom: 2px; }
   .agent-tool { padding-block: 5px; min-height: 44px; }
-  .agent-tool small { display: none; }
   .agent-tool-symbol { width: 33px; height: 33px; }
   .agent-flow { padding-block: 7px; }
+}
+@container agent-log (max-height: 420px) and (max-width: 579px) {
+  .agent-tool small { display: none; }
 }
 @container agent-log (max-height: 420px) and (min-width: 280px) and (max-width: 579px) {
   .agent-tool-count { display: inline; }
   .agent-tool-count + svg { margin-left: 0; }
+}
+@container agent-log (max-height: 390px) and (max-width: 579px) {
+  .agent-home:has(.agent-upcoming) :is(.agent-track,.agent-ticks) { display: none; }
 }
 @container agent (min-width: 580px) {
   .agent-home { margin-inline: auto; gap: 28px; }
@@ -448,7 +464,7 @@
   .agent-tools h3 { grid-column: 1 / -1; }
   .agent-tool { flex-direction: column; align-items: flex-start; justify-content: flex-start; padding: 15px 14px; border: 1px solid var(--line); }
   .agent-tool > svg { display: none; }
-  .agent-tool small { display: block; line-height: 1.6; }
+  .agent-tool small { display: block; line-height: 1.6; text-wrap: balance; }
   .agent-window .agent-greeting { gap: 0; padding: 0; }
   .agent-window .agent-context { font-size: 13px; }
   .agent-answer { font-size: 15px; }

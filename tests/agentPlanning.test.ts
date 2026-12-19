@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { conflictingEvents, localRequest, localTools } from '../src/utils/agentLocal'
+import { conflictingEvents, localRequest, localTools, preparationLabel, preparationPlan } from '../src/utils/agentLocal'
 import { canSelectActions, prepareActions, reviewActions } from '../src/utils/agentReview'
 import { agentInstruction, emptyCalendar } from '../src/integrations/agentContext'
 import { projectActions, type Snapshot } from '../src/integrations/contracts'
@@ -121,6 +121,59 @@ test('deadlines use due times, include overdue legacy items and exclude complete
   assert.deepEqual(ask(s, '明天截止的作业').ids, [])
   assert.deepEqual(ask(s, '待交的报告').ids, ['报告'])
   assert.deepEqual(ask(s, '有哪些逾期任务？').ids, ['逾期'])
+})
+
+test('exam and class questions find typed tasks without creating an event or counting homework as a class', () => {
+  const s = archive([
+    entry('高数课', iso(20, 8), iso(20, 10)), entry('待交', iso(20, 14), iso(20, 15), { taskKind: '作业' }),
+    entry('期末测验', iso(20, 15), iso(20, 17), { taskKind: '考试' }),
+    { ...entry('笔试', iso(23, 9), iso(23, 11)), chainId: '', typeId: 'exam' },
+  ])
+  s.eventTypes.push({ id: 'exam', name: '期末', category: 'exam', emoji: '', color: '#009900' })
+  assert.deepEqual(ask(s, '明天几点上课？').ids, ['高数课'])
+  assert.deepEqual(ask(s, '什么时候考试？').ids, ['期末测验', '笔试'])
+  assert.deepEqual(ask(s, '我的高数什么时候考试').ids, ['期末测验'])
+  assert.deepEqual(ask(s, '周三考试在哪？').ids, ['笔试'])
+  assert.equal(ask(s, '明天下午三点考试在哪').actions, undefined)
+  s.events.push(entry('期中', iso(18, 10), iso(18, 12), { taskKind: '考试' }),
+    entry('取消', iso(24, 10), iso(24, 12), { taskKind: '考试', taskSkipOverride: 'skip' }),
+    entry('跨年考试', iso(34, 10), iso(34, 12), { taskKind: '考试' }),
+    entry('复习：跨年考试', iso(24, 14), iso(24, 15)))
+  assert.deepEqual(ask(s, localTools.exams).ids, ['期末测验', '笔试', '跨年考试'])
+  assert.deepEqual(ask(s, '下一场考试什么时候？').ids, ['期末测验'])
+})
+
+test('preparation plans end by submission time or exam start and leave the task untouched', () => {
+  const report = entry('实验报告', iso(21, 23), iso(22, 0), { taskKind: '实验报告' })
+  const exam = entry('高数期末', iso(23, 10), iso(23, 12), { taskKind: '考试' })
+  const s = archive([report, exam])
+  const original = structuredClone(s)
+  const prep = preparationPlan(s, report, now)
+  assert.equal(prep.title, '准备：实验报告')
+  assert.equal(prep.minutes, 60)
+  assert.equal(prep.preparation.until.toISOString(), report.endTime)
+  assert.match(preparationLabel(prep.preparation), /12月22日 周二 00:00 截止/)
+  const review = preparationPlan(s, exam, now)
+  assert.equal(review.title, '复习：高数期末')
+  assert.equal(review.preparation.until.toISOString(), exam.startTime)
+  assert.match(preparationLabel(review.preparation), /12月23日 周三 10:00 开考/)
+  assert.throws(() => preparationPlan(s, exam, new Date(exam.startTime)), /已过期/)
+  assert.deepEqual(s, original)
+})
+
+test('preparation excludes completed, expired, skipped and non-deadline items, including linked lab reports', () => {
+  const items = [
+    entry('已过期', iso(19, 8), iso(19, 10), { taskKind: '作业' }),
+    entry('标记完成', iso(20, 14), iso(20, 15), { taskKind: '作业', completed: 'true' }),
+    entry('跳过的课程', iso(20, 9), iso(20, 10), { taskKind: '实验课', labGroupId: 'one', taskSkipOverride: 'skip' }),
+    entry('关联报告', iso(21, 9), iso(21, 10), { taskKind: '实验报告', labGroupId: 'one' }),
+    { ...entry('未关联作业', iso(21, 11), iso(21, 12), { taskKind: '作业', taskSkipOverride: 'skip' }), chainId: '' },
+    entry('正常实验课', iso(21, 13), iso(21, 14), { taskKind: '实验课' }),
+    entry('随堂讨论', iso(20, 10), iso(20, 11)),
+  ]
+  const s = archive(items)
+  for (const item of items) assert.throws(() => preparationPlan(s, item, now), /已过期、完成或跳过/, item.name)
+  assert.deepEqual(ask(s, localTools.deadlines).ids, ['已过期'])
 })
 
 test('the conflict sweep agrees with pairwise half-open overlaps for ties, nested events and endpoints', () => {

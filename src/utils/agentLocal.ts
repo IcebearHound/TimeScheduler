@@ -1,17 +1,18 @@
 import type { Action, Snapshot } from '../integrations/contracts'
 import { addDays, formatDate, getStartOfDay, getStartOfWeek, isSameDay } from './dateUtils'
 import { buildCourseTaskSchedule } from './courseTaskSchedule'
-import { courseTaskCompleted, courseTaskKind } from './courseTasks'
+import { courseTaskCompleted, courseTaskKind, courseTaskTime } from './courseTasks'
 import { quickEntry, readClock } from './quickEntry'
 
 type Entry = Snapshot['events'][number]
 type Interval = { id: string; startTime: Date | string; endTime: Date | string }
 export type Period = '不限' | '上午' | '下午' | '晚上'
-export type Plan = { date: Date; minutes: number; period: Period; title: string; moving?: Entry; prompt?: string }
+export type Preparation = { task: Entry; until: Date; exam: boolean }
+export type Plan = { date: Date; minutes: number; period: Period; title: string; moving?: Entry; preparation?: Preparation; prompt?: string }
 type Reply = { type: 'reply'; text: string; ids?: string[]; actions?: Action[]; help?: boolean }
 type Result = Reply | { type: 'plan'; plan: Plan } | { type: 'import' }
 
-export const localTools = { today: '今天的日程', deadlines: '查看近期截止', conflicts: '检查未来 7 天的日程冲突' }
+export const localTools = { today: '今天的日程', deadlines: '查看近期截止', exams: '查看考试安排', conflicts: '检查未来 7 天的日程冲突' }
 export const quickExample = '明天 14:00–15:00 自习 @图书馆'
 export const clock = (date: Date) => formatDate(date, 'HH:mm')
 export const dayLabel = (date: Date, year = new Date().getFullYear()) =>
@@ -19,6 +20,39 @@ export const dayLabel = (date: Date, year = new Date().getFullYear()) =>
 export function intervalLabel(from: Date | string, to: Date | string) {
   const a = new Date(from), b = new Date(to)
   return `${dayLabel(a)} ${clock(a)}–${isSameDay(a, b) ? '' : dayLabel(b) + ' '}${clock(b)}`
+}
+
+type Tasks = Parameters<typeof buildCourseTaskSchedule>
+export function skippedTasks(events: Tasks[0], types: Tasks[1], chains: Tasks[2]) {
+  const { entries } = buildCourseTaskSchedule(events, types, chains)
+  const skipped = new Set<string>()
+  for (const e of events) {
+    // Linked lab reports follow the same rules as the corresponding lab class.
+    if (entries.get(e.id)?.skipped ?? e.properties.taskSkipOverride === 'skip') skipped.add(e.id)
+  }
+  return skipped
+}
+
+// A study block is a separate event, never an edit to a due date or exam.
+export function preparationTime(event: Parameters<typeof courseTaskKind>[0], kind: ReturnType<typeof courseTaskKind>, now: Date) {
+  if (!kind || kind === '实验课' || courseTaskCompleted(event, kind, now)) return
+  const until = courseTaskTime(event, kind)
+  if (until > now) return until
+}
+
+export function preparationPlan(snapshot: Snapshot, task: Entry, now: Date): Plan & { preparation: Preparation } {
+  const kind = courseTaskKind(task, snapshot.eventTypes)
+  const until = preparationTime(task, kind, now)
+  if (!until || skippedTasks(snapshot.events, snapshot.eventTypes, snapshot.eventChains).has(task.id)) {
+    throw new Error('这项任务已过期、完成或跳过，请重新查询。')
+  }
+  const exam = kind === '考试'
+  return { date: now, minutes: 60, period: '不限', preparation: { task, until, exam },
+    title: ((exam ? '复习：' : '准备：') + task.name).slice(0, 500) }
+}
+
+export function preparationLabel({ until, exam }: Preparation) {
+  return `${dayLabel(until)} ${clock(until)} ${exam ? '开考' : '截止'}`
 }
 
 /** One witness per conflicting event. Tracking the furthest end avoids generating
@@ -79,15 +113,14 @@ function listReply(text: string, entries: Entry[]): Reply {
   return { type: 'reply', text: text + (entries.length > 200 ? ' 仅列出前 200 项，请缩小范围。' : ''), ids: entries.slice(0, 200).map(e => e.id) }
 }
 
-type Tasks = Parameters<typeof buildCourseTaskSchedule>
 /** Same eligibility for the live home brief and the drill-down list. */
-export function pendingDeadlines<T extends Tasks[0][number]>(events: T[], types: Tasks[1], chains: Tasks[2], now: Date) {
-  const schedule = buildCourseTaskSchedule(events, types, chains)
+export function pendingTasks<T extends Tasks[0][number]>(events: T[], types: Tasks[1], chains: Tasks[2], now: Date) {
+  const skipped = skippedTasks(events, types, chains)
   return events.flatMap(event => {
     const kind = courseTaskKind(event, types)
-    if (!kind || kind === '考试' || kind === '实验课') return []
-    if (schedule.entries.get(event.id)?.skipped || courseTaskCompleted(event, kind, now)) return []
-    return [{ event, kind, due: +new Date(event.endTime) }]
+    if (!kind || kind === '实验课') return []
+    if (skipped.has(event.id) || courseTaskCompleted(event, kind, now)) return []
+    return [{ event, kind, due: +courseTaskTime(event, kind) }]
   })
 }
 
@@ -96,8 +129,8 @@ function deadlineReply(s: Snapshot, now: Date, text: string, date?: string): Rep
   const category = /作业/.test(text) ? '作业' : /报告/.test(text) ? '实验报告' : /验收/.test(text) ? '实验验收' : ''
   const lateOnly = text.includes('逾期')
   let overdue = 0
-  const entries = pendingDeadlines(s.events, s.eventTypes, s.eventChains, now).filter(({ kind, due }) => {
-    if (category && category !== kind) return false
+  const entries = pendingTasks(s.events, s.eventTypes, s.eventChains, now).filter(({ kind, due }) => {
+    if (kind === '考试' || (category && category !== kind)) return false
     if (due >= +until || (date && due < +start) || (lateOnly && due >= +now)) return false
     if (due < +now) overdue++
     return true
@@ -141,25 +174,44 @@ function agendaReply(s: Snapshot, now: Date, text: string, token: string | undef
   const { start, days, label } = rangeFor(token || (clockToken.test(text) ? '今天' : '未来7天'), now)
   const filter = timeFilter(text.replace(dateToken, ''), start, days, period)
   if (!filter) return help
-  const scope = label + filter.label
+  // Without a date, don't hide a final just because it's more than a week away.
+  const conflicts = /冲突|重叠/.test(text)
+  const exam = !conflicts && text.includes('考试')
+  const nextExams = exam && !token && !filter.label
+  const skip = nextExams ? skippedTasks(s.events, s.eventTypes, s.eventChains) : undefined
+  const scope = nextExams ? '接下来' : label + filter.label
   const candidates = s.events.filter(e => {
+    if (exam && courseTaskKind(e, s.eventTypes) !== '考试' && (!e.name.includes('考试') || e.name.startsWith('复习：'))) return false
     const a = Date.parse(e.startTime), b = Date.parse(e.endTime)
+    if (skip) return a > +now && !skip.has(e.id) && !courseTaskCompleted(e, '考试', now)
     return filter.windows.some(w => a < w.end && b > w.start)
   })
     .sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
-  if (/冲突|重叠/.test(text)) {
+  if (conflicts) {
     const upcoming = !token || token === '未来7天' ? candidates.filter(e => Date.parse(e.endTime) > +now) : candidates
     const overlap = conflictingEvents(upcoming)
     return listReply(overlap.size ? `${scope}有 ${overlap.size} 项日程时间重叠。可以选择其中一项改期。` : `${scope}没有时间重叠的日程。`, upcoming.filter(e => overlap.has(e.id)))
   }
-  const keyword = filter.remaining.replace(/上午|下午|晚上|日程|课表|安排|有什么|有哪些|有没有|几节|几门|有空|空闲|做什么|查一下|查询|查找|搜索|看看|查看|^查|^找|[吗呢？?。，,]/g, '').replace(/^[我的有]+|的$/g, '')
+  const query = filter.remaining.replace(/上午|下午|晚上|日程|课表|安排|有什么|有哪些|有没有|几节|几门|有空|空闲|做什么|查一下|查询|查找|搜索|看看|查看|^查|^找|[吗呢？?。，,]/g, '')
+    .replace(/什么时候|几点钟?|何时|在哪(?:儿|里)?|什么时间|什么地点|哪些|几时|上课时间/g, '').replace(/^[我的有]+|的$/g, '')
+  const firstOnly = exam && /下次|下一场|下场/.test(query)
+  const keyword = exam ? query.replace(/考试|下次|下一场|下场|近期|最近|接下来/g, '').replace(/^的|的$/g, '') : query.replace(/^上课$/, '课')
   const chains = new Map(s.eventChains.map(c => [c.id, c.name]))
   const types = new Map(s.eventTypes.map(t => [t.id, t.name]))
-  const matches = candidates.filter(e => !keyword ||
-    [e.name, e.properties.location, e.properties.地点, e.properties.teacher, e.properties.授课老师, e.properties.老师, chains.get(e.chainId), types.get(e.typeId), e.properties.taskKind]
-      .some(value => value?.toLowerCase().replace(/\s/g, '').includes(keyword.toLowerCase())))
-  const what = keyword === '课' ? '课程' : keyword ? '与「' + keyword + '」相关的日程' : '日程'
-  return listReply(scope + (matches.length ? `有 ${matches.length} 项` : '没有') + what + '。', matches)
+  const matches = candidates.filter(e => {
+    if (keyword === '课' && !exam) {
+      const kind = courseTaskKind(e, s.eventTypes)
+      if (kind) return kind === '实验课'
+      if (s.eventTypes.some(t => t.id === e.typeId && t.category === 'course')) return true
+    }
+    return !keyword || [e.name, e.properties.location, e.properties.地点, e.properties.teacher, e.properties.授课老师, e.properties.老师, chains.get(e.chainId), types.get(e.typeId), e.properties.taskKind]
+      .some(value => value?.toLowerCase().replace(/\s/g, '').includes(keyword.toLowerCase()))
+  })
+  if (firstOnly && matches.length) return listReply('下一场考试是「' + matches[0].name + '」。', matches.slice(0, 1))
+  const topic = exam ? '考试' : '日程'
+  const what = keyword === '课' && !exam ? '课程' : keyword ? '与「' + keyword + '」相关的' + topic : topic
+  const count = matches.length ? `有 ${matches.length} ${exam ? '场' : '项'}` : '没有'
+  return listReply(scope + count + what + '。', matches)
 }
 
 const help: Reply = {
@@ -168,7 +220,7 @@ const help: Reply = {
 }
 
 const unsupported = /删除|移除|取消|修改|更改|改到|改为|改期|不要|不需要|每周|每天|提醒我/
-const question = /[？?]|有哪些|有什么|有没有|有空|空档|有课|几[门节]|做什么|查一下|[吗呢]$|冲突|重叠/
+const question = /[？?]|有哪些|有什么|有没有|有空|空档|有课|几[门节点]|做什么|什么时候|什么时间|何时|在哪|查一下|[吗呢]$|冲突|重叠/
 const command = /^(?:添加|新增|新建|安排|记录|加一个)\s*/
 
 function normalizeLine(input: string) {
@@ -237,6 +289,6 @@ export function localRequest(snapshot: Snapshot, input: string, now: Date): Resu
     return { type: 'plan', plan: { date: rangeFor(token || '今天', now).start, minutes: amount?.minutes ?? 60, period, title: title || '自习' } }
   }
   if (/截止|待交|待提交|逾期|ddl/i.test(text)) return deadlineReply(snapshot, now, text, token)
-  if (token || clockToken.test(text) || /日程|课表|冲突|重叠|^查|^搜索|^找/.test(text)) return agendaReply(snapshot, now, text, token, period)
+  if (token || clockToken.test(text) || /日程|课表|考试|上课|冲突|重叠|^查|^搜索|^找/.test(text)) return agendaReply(snapshot, now, text, token, period)
   return help
 }

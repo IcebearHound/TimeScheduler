@@ -15,7 +15,7 @@ import { attachmentsSchema, type AgentAttachment } from '../../integrations/atta
 import type { AgentWebPage } from '../../integrations/agentArtifacts'
 import { readAgentFile } from '../../utils/agentFiles'
 import { readAgentWebPage, requestedWebLinks } from '../../utils/agentWeb'
-import { createStudyEvent, localRequest, type Plan } from '../../utils/agentLocal'
+import { createStudyEvent, localRequest, preparationLabel, preparationPlan, type Plan, type Preparation } from '../../utils/agentLocal'
 import { prepareActions, type Proposal } from '../../utils/agentReview'
 import type { Slot } from '../../utils/availability'
 import { navigateToEvent } from '../../utils/navigation'
@@ -134,8 +134,8 @@ export function useAgentSession() {
     if (proposal) markLast('discarded')
     setProposal(null); setError(null)
   }
-  const preview = async (snapshot: Snapshot, actions: Action[], question: string, text: string) => {
-    const next = { snapshot, actions: prepareActions(actions), revision: await snapshotRevision(snapshot) }
+  const preview = async (snapshot: Snapshot, actions: Action[], question: string, text: string, preparation?: Preparation) => {
+    const next = { snapshot, actions: prepareActions(actions), revision: await snapshotRevision(snapshot), preparation }
     discard()
     append({ role: 'user', source: 'local', text: question })
     append({ role: 'assistant', source: 'local', text, status: 'preview' })
@@ -145,7 +145,14 @@ export function useAgentSession() {
   const planSlots = (title: string, slots: Slot[]) => run('正在核对空档…', async () => {
     if (typeof page !== 'object' || !slots.length) return
     const moving = page.moving?.id
+    const target = page.preparation
     const snapshot = captureArchive()
+    if (target) {
+      const task = snapshot.events.find(e => e.id === target.task.id)
+      if (!task || JSON.stringify(task) !== JSON.stringify(target.task)) throw new Error('原任务已变更或删除，请返回对话重新选择。')
+      const current = preparationPlan(snapshot, task, new Date()).preparation
+      if (+current.until !== +target.until || slots.some(s => s.end > target.until)) throw new Error('准备时间必须在任务截止或开考之前。')
+    }
     if (slots.some(s => s.start < new Date() || snapshot.events.some(e => e.id !== moving && new Date(e.startTime) < s.end && new Date(e.endTime) > s.start))) {
       throw new Error('所选时段已不可用，请重新选择空档。')
     }
@@ -155,14 +162,16 @@ export function useAgentSession() {
       ? { op: 'update_event', id: moving, changes: { startTime: s.start.toISOString(), endTime: s.end.toISOString() } }
       : createStudyEvent(snapshot, title, s.start, s.end))
     await preview(snapshot, actions, page.prompt || (item ? `为「${item.name}」改期` : `安排 ${slots.length} 次「${title}」`),
-      '已避开现有日程，请核对时间。')
+      target ? `「${target.task.name}」${preparationLabel(target)}。只新增准备时间，原日程不变。` : '已避开现有日程，请核对时间。', target)
     if (page.prompt && active.draft.trim() === page.prompt) setDraft('')
   })
-  const eventAction = (id: string, operation: 'move' | 'done' | 'delete') => run('正在准备预览…', async () => {
+  const eventAction = (id: string, operation: 'move' | 'done' | 'delete' | 'prepare') => run('正在准备预览…', async () => {
     const snapshot = captureArchive()
     const e = snapshot.events.find(e => e.id === id)
     if (!e) throw new Error('这项日程已删除。')
-    if (operation === 'move') {
+    if (operation === 'prepare') {
+      setPage(preparationPlan(snapshot, e, new Date()))
+    } else if (operation === 'move') {
       const minutes = (Date.parse(e.endTime) - Date.parse(e.startTime)) / 60000
       if (minutes > 840 || !Number.isInteger(minutes)) throw new Error('这个时长不适合按空档改期，请在日历中编辑。')
       setPage({ title: e.name, minutes, date: new Date(Math.max(Date.now(), Date.parse(e.startTime))), period: '不限', moving: e })
@@ -175,6 +184,10 @@ export function useAgentSession() {
 
   const apply = (actions: Action[]) => run('正在保存到日程…', async () => {
     if (!proposal || !actions.length) return
+    const target = proposal.preparation
+    if (target && actions.some(a => a.op !== 'create_event' || Date.parse(a.event.startTime) < Date.now() || Date.parse(a.event.endTime) > +target.until)) {
+      throw new Error('准备时间已过或超出截止范围，请调整预览后再确认。')
+    }
     const { snapshot } = await applyActions(actions, proposal.revision, proposal.snapshot)
     const current = new Set(snapshot.events.map(e => e.id))
     const ids = [...new Set(actions.flatMap(a => (a.op === 'create_event' || a.op === 'update_event') && a.id && current.has(a.id) ? [a.id] : []))]

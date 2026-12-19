@@ -4,12 +4,13 @@ import type { Action, Snapshot } from '../../integrations/contracts'
 import { canSelectActions, reviewActions, type Proposal, type ReviewRow } from '../../utils/agentReview'
 import { formatDate } from '../../utils/dateUtils'
 import { nextAvailable } from '../../utils/availability'
+import { preparationLabel, type Preparation } from '../../utils/agentLocal'
 
 type Entry = Snapshot['events'][number]
 type Edit = Pick<Entry, 'name' | 'startTime' | 'endTime' | 'properties'>
 const localDate = (value: string | number) => formatDate(new Date(value), 'YYYY-MM-DDTHH:mm')
 
-function Adjust({ entry, onDone }: { entry: Entry; onDone: (changes?: Edit) => void }) {
+function Adjust({ entry, preparation, onDone }: { entry: Entry; preparation?: Preparation; onDone: (changes?: Edit) => void }) {
   const form = useRef<HTMLFormElement>(null)
   useLayoutEffect(() => { form.current?.scrollIntoView({ block: 'nearest' }) }, [])
   const [name, setName] = useState(entry.name)
@@ -17,7 +18,9 @@ function Adjust({ entry, onDone }: { entry: Entry; onDone: (changes?: Edit) => v
   const [place, setPlace] = useState(original)
   const [start, setStart] = useState(localDate(entry.startTime))
   const [end, setEnd] = useState(localDate(entry.endTime))
-  const invalid = !(new Date(end) > new Date(start))
+  const invalid = !(new Date(end) > new Date(start)) ? '结束时间应晚于开始时间。'
+    : preparation && new Date(end) > preparation.until ? `准备时间不能超过原日程：${preparationLabel(preparation)}。`
+    : preparation && +new Date(start) < Date.now() ? '请选择尚未开始的时间。' : ''
   const iso = (date: string, initial: string) => date === localDate(initial) ? initial : new Date(date).toISOString()
   return <form ref={form} className="agent-adjust" onSubmit={e => {
     e.preventDefault()
@@ -38,9 +41,9 @@ function Adjust({ entry, onDone }: { entry: Entry; onDone: (changes?: Edit) => v
     }} /></label>
     <label>结束<input className="workspace-input" type="datetime-local" value={end} onChange={e => setEnd(e.target.value)} /></label>
     <label>地点<input className="workspace-input" value={place} onChange={e => setPlace(e.target.value)} maxLength={20000} placeholder="选填" /></label>
-    {invalid && <p className="agent-negative" role="alert">结束时间应晚于开始时间。</p>}
+    {invalid && <p className="agent-negative" role="alert">{invalid}</p>}
     <div className="agent-actions">
-      <button type="submit" className="agent-primary" disabled={invalid || !name.trim()}>更新预览</button>
+      <button type="submit" className="agent-primary" disabled={!!invalid || !name.trim()}>更新预览</button>
       <button type="button" className="agent-secondary" onClick={() => onDone()}>放弃调整</button>
     </div>
   </form>
@@ -101,7 +104,7 @@ export default function AgentReview({ proposal, busy, onApply, onDiscard }: {
     const start = new Date(entry.startTime)
     const others = [...events.values()].map(e => ({ id: e.id, startTime: new Date(e.startTime), endTime: new Date(e.endTime) }))
     const slot = nextAvailable(others, start, (Date.parse(entry.endTime) - +start) / 60000, new Date(), entry.id)
-    if (!slot) { setUnavailable(index); return }
+    if (!slot || (proposal.preparation && slot.end > proposal.preparation.until)) { setUnavailable(index); return }
     change(index, { startTime: slot.start.toISOString(), endTime: slot.end.toISOString() })
   }
 
@@ -131,11 +134,11 @@ export default function AgentReview({ proposal, busy, onApply, onDiscard }: {
           <strong>{row.name}</strong>
           {canAdjust && editing == null && <button className="agent-icon-button" title="调整安排" aria-label={`调整：${row.name}`} onClick={() => setEditing(i)}><Pencil size={14} /></button>}
         </div>
-        {editing === i && row.entry ? <Adjust entry={row.entry} onDone={values => change(i, values)} /> :
+        {editing === i && row.entry ? <Adjust entry={row.entry} preparation={proposal.preparation} onDone={values => change(i, values)} /> :
           <>
             <Fields row={row} />
             {row.conflict && <div className="agent-conflict"><p><AlertTriangle size={15} />{row.conflict}</p>
-              {unavailable === i ? <span>接下来 7 天没有等长空档。</span> : canAdjust && <button disabled={editing != null} onClick={() => shift(row.entry!, i)}>顺延到下个空档</button>}
+              {unavailable === i ? <span>{proposal.preparation ? '截止范围内未找到等长空档。' : '接下来 7 天没有等长空档。'}</span> : canAdjust && <button disabled={editing != null} onClick={() => shift(row.entry!, i)}>顺延到下个空档</button>}
             </div>}
             {actions[i] !== proposal.actions[i] && editing == null && <button className="agent-link" onClick={() => {
               setActions(actions.map((a, j) => i === j ? proposal.actions[i] : a)); setUnavailable(undefined)

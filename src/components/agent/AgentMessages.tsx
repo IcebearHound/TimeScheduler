@@ -3,7 +3,7 @@ import { CalendarClock, Check, CheckCircle2, ChevronDown, Copy, Download, FileTe
 import type { AgentMessage } from '../../stores/agentHistoryStore'
 import type { GeneratedFile } from '../../integrations/agentArtifacts'
 import useEventStore from '../../stores/eventStore'
-import { clock, dayLabel, intervalLabel, quickExample } from '../../utils/agentLocal'
+import { clock, dayLabel, intervalLabel, preparationTime, quickExample, skippedTasks } from '../../utils/agentLocal'
 import { courseTaskCompleted, courseTaskKind } from '../../utils/courseTasks'
 import useNow from '../../utils/useNow'
 import AgentChoices from '../AgentChoices'
@@ -38,14 +38,23 @@ function ReplyText({ text }: { text: string }) {
   })}</div>
 }
 
-function Results({ ids, disabled, onAction, locate }: {
-  ids: string[]; disabled: boolean; onAction: AgentSession['eventAction']; locate: AgentSession['locate']
-}) {
+// One schedule and one clock per conversation, even with many result lists.
+function useResultCalendar(needed: boolean) {
   const events = useEventStore(s => s.events)
   const chains = useEventStore(s => s.eventChains)
   const eventTypes = useEventStore(s => s.eventTypes)
   const types = useMemo(() => [...eventTypes.values()], [eventTypes])
+  const skipped = useMemo(() => needed ? skippedTasks([...events.values()], types, [...chains.values()]) : new Set<string>(),
+    [needed, events, types, chains])
   const now = useNow()
+  return useMemo(() => ({ events, chains, types, skipped, now }), [events, chains, types, skipped, now])
+}
+
+function Results({ ids, disabled, onAction, locate, calendar }: {
+  ids: string[]; disabled: boolean; onAction: AgentSession['eventAction']; locate: AgentSession['locate']
+  calendar: ReturnType<typeof useResultCalendar>
+}) {
+  const { events, chains, types, skipped, now } = calendar
   const [menu, setMenu] = useState<string>()
   const [limit, setLimit] = useState(5)
   const items = [...new Set(ids)]
@@ -56,22 +65,27 @@ function Results({ ids, disabled, onAction, locate }: {
       const kind = courseTaskKind(e, types)
       const deadline = kind === '作业' || kind === '实验报告' || kind === '实验验收'
       const done = kind && courseTaskCompleted(e, kind, now)
-      const late = deadline && !done && e.endTime < now
+      const skip = skipped.has(id)
+      const late = deadline && !done && !skip && e.endTime < now
+      const prepare = !skip && preparationTime(e, kind, now)
       const context = [chains.get(e.chainId)?.name, e.properties.location || e.properties.地点].filter(v => v && v !== e.name).join(' · ')
       return <div key={id} className="agent-result" data-late={late}>
         <div>
           <button className="agent-result-link" onClick={() => locate(id)}>
             <strong><span className="sr-only">定位：</span>{e.name}</strong>
             <span>{deadline ? `${dayLabel(e.endTime)} ${clock(e.endTime)} 截止` : intervalLabel(e.startTime, e.endTime)}
-              {late ? ' · 已逾期' : done ? ' · 已完成' : ''}</span>
+              {skip ? ' · 已跳过' : late ? ' · 已逾期' : done ? ' · 已完成' : ''}</span>
             {context && <small>{context}</small>}
           </button>
           <button className="agent-icon-button" title="日程操作" aria-label={`日程操作：${e.name}`} aria-expanded={menu === id}
             disabled={disabled} onClick={() => setMenu(menu === id ? undefined : id)}><MoreHorizontal size={17} /></button>
         </div>
+        {prepare && !disabled && <button className="agent-prepare" onClick={() => { setMenu(undefined); void onAction(id, 'prepare') }}>
+          <CalendarClock size={15} />{kind === '考试' ? '安排考前复习' : '安排准备时间'}<span className="sr-only">：{e.name}</span>
+        </button>}
         {menu === id && !disabled && <div className="agent-result-tools">
-          <button onClick={() => { setMenu(undefined); void onAction(id, 'move') }}><CalendarClock size={14} />改期</button>
-          {deadline && !done && <button onClick={() => { setMenu(undefined); void onAction(id, 'done') }}><Check size={14} />标为完成</button>}
+          <button onClick={() => { setMenu(undefined); void onAction(id, 'move') }}><CalendarClock size={14} />{deadline ? '改截止' : '改期'}</button>
+          {deadline && !done && !skip && <button onClick={() => { setMenu(undefined); void onAction(id, 'done') }}><Check size={14} />标为完成</button>}
           <button className="agent-negative" onClick={() => { setMenu(undefined); void onAction(id, 'delete') }}><Trash2 size={14} />删除</button>
         </div>}
       </div>
@@ -93,6 +107,7 @@ function DownloadFile({ file }: { file: GeneratedFile }) {
 
 interface Props {
   message: AgentMessage
+  calendar?: ReturnType<typeof useResultCalendar>
   last: boolean
   busy: boolean
   hasPreview: boolean
@@ -105,7 +120,7 @@ interface Props {
   onLocal: (value: string) => void
 }
 
-function Message({ message: m, last, busy, hasPreview, canUndo, onUndo, onAction, locate, onReply, onInsert, onLocal }: Props) {
+function Message({ message: m, calendar, last, busy, hasPreview, canUndo, onUndo, onAction, locate, onReply, onInsert, onLocal }: Props) {
   if (m.role === 'user') return <div className="agent-user">
     <div className="agent-user-text">{m.text}
       {m.files?.map((name, i) => <span key={i}><FileText size={14} />{name}</span>)}
@@ -142,7 +157,7 @@ function Message({ message: m, last, busy, hasPreview, canUndo, onUndo, onAction
     </div>}
     {last && !receipt && !!m.choices?.length && <AgentChoices choices={m.choices} disabled={busy} onReply={onReply} />}
     {m.generatedFiles?.map((file, i) => <DownloadFile key={i} file={file} />)}
-    {!!m.ids?.length && <Results ids={m.ids} disabled={busy || hasPreview} onAction={onAction} locate={locate} />}
+    {calendar && !!m.ids?.length && <Results calendar={calendar} ids={m.ids} disabled={busy || hasPreview} onAction={onAction} locate={locate} />}
     {applied && canUndo && <button className="agent-link" disabled={busy || hasPreview} onClick={onUndo}><Undo2 size={14} />撤销这批修改</button>}
   </article>
 }
@@ -164,9 +179,11 @@ export default function AgentMessages({ session, insert }: { session: AgentSessi
   }), [])
   const [limit, setLimit] = useState(30)
   const start = Math.max(0, active.messages.length - limit)
+  const messages = active.messages.slice(start)
+  const calendar = useResultCalendar(messages.some(m => !!m.ids?.length))
   return <>
     {start > 0 && <button className="agent-more" onClick={() => setLimit(limit + 30)}>查看更早的消息</button>}
-    {active.messages.slice(start).map((message, i) => <Item key={start + i}
+    {messages.map((message, i) => <Item key={start + i} calendar={message.ids?.length ? calendar : undefined}
       message={message} last={start + i === active.messages.length - 1} busy={busy}
       hasPreview={!!proposal} canUndo={start + i === undoIndex} locate={locate} {...handlers} />)}
   </>

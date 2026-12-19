@@ -1,5 +1,5 @@
 import { actionsSchema, type Action, type Snapshot } from '../integrations/contracts'
-import { conflictingEvents, intervalLabel } from './agentLocal'
+import { conflictingEvents, intervalLabel, type Preparation } from './agentLocal'
 import { reminderMinutes, reminderPresets } from './reminderTime'
 import { formatDate } from './dateUtils'
 
@@ -7,6 +7,7 @@ export interface Proposal {
   snapshot: Snapshot
   revision: string
   actions: Action[]
+  preparation?: Preparation
 }
 
 type Entry = Snapshot['events'][number]

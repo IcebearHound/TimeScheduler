@@ -51,6 +51,7 @@ function seed() {
       entry('study','课程研讨',date(20,14),date(20,15,20)),
       entry('late','习题一',date(18,21),date(18,21,30),{ taskKind: '作业', completed: 'false', notes: '保留原有备注' }),
       entry('due','实验报告',date(22,15),date(22,15,30),{ taskKind: '实验报告', completed: 'false' }),
+      entry('exam','期末测验',date(23,10),date(23,12),{ taskKind: '考试' }),
     ],
   }
   localStorage.setItem('eventStore', JSON.stringify(data))
@@ -79,10 +80,15 @@ try {
     assert.match(await agent.locator('.agent-tools').textContent(), /今天 12:00–13:00 有空/)
     assert.match(await agent.locator('.agent-tools').textContent(), /1 项已逾期 · 7 天内有 1 项待交/)
     assert.match(await agent.locator('.agent-tools').textContent(), /未来 7 天有 2 项日程重叠/)
-    assert.equal(initial.length, 7)
+    assert.equal(initial.length, 8)
     assert.ok(await agent.locator('.agent-log > .agent-scroll').evaluate(e => e.scrollHeight <= e.clientHeight + 1), 'All home actions should fit without scrolling')
     await check('today', true)
     if (!mobile) assert.ok(await agent.getByLabel('发送给 Agent').evaluate(e => e === document.activeElement))
+    await agent.getByRole('button', { name: /期末测验.*安排复习/ }).click()
+    await agent.getByRole('heading', { name: '安排考前复习' }).waitFor()
+    assert.equal(await agent.getByLabel('日程名称').inputValue(), '复习：期末测验')
+    await click('返回对话')
+    assert.deepEqual(await events(), initial)
     if (width === 390) {
       await page.setViewportSize({ width: 820, height: 1024 })
       await page.waitForFunction(() => document.querySelector('[data-agent-window]')?.offsetWidth === 620)
@@ -186,6 +192,47 @@ try {
     await click('撤销这批修改')
     assert.deepEqual(await events(), initial)
 
+    const prepare = agent.getByRole('button', { name: /^安排准备时间/ })
+    assert.equal(await prepare.count(), 1, 'An overdue item cannot be prepared in the past')
+    await prepare.click()
+    await agent.getByRole('heading', { name: '安排准备时间' }).waitFor()
+    assert.equal(await agent.getByLabel('日程名称').inputValue(), '准备：实验报告')
+    assert.equal(await agent.getByLabel('空档起始日期').getAttribute('max'), '2026-12-22')
+    assert.ok(await button('查看后七天').isDisabled())
+    const last = agent.getByLabel('12月22日 周二的空档')
+    assert.equal(await last.locator('option').last().innerText(), '14:00–15:00', 'No time after the report is due')
+    await agent.getByRole('checkbox', { name: '12月22日 周二', exact: true }).check()
+    await last.selectOption({ label: '14:00–15:00' })
+    await check('preparation', true)
+    await click('预览安排')
+    await wait(previewButton)
+    await click('调整：准备：实验报告')
+    await agent.getByLabel('结束', { exact: true }).fill('2026-12-22T16:00')
+    await agent.getByRole('alert').filter({ hasText: /不能超过/ }).waitFor()
+    assert.ok(await button('更新预览').isDisabled())
+    await click('放弃调整')
+    assert.deepEqual(await events(), initial)
+    await click(previewButton)
+    await wait('撤销这批修改')
+    const after = await events()
+    assert.deepEqual(after.slice(0, initial.length), initial)
+    assert.equal(after.length, initial.length + 1)
+    assert.equal(after.at(-1).name, '准备：实验报告')
+    assert.equal(after.at(-1).endTime, '2026-12-22T07:00:00.000Z')
+    await click('撤销这批修改')
+    assert.deepEqual(await events(), initial)
+
+    if (w === 320) {
+      await click('添加附件或导入')
+      await click('查看考试安排')
+    } else await send('周三什么时候考试？')
+    await agent.getByRole('button', { name: /^安排考前复习/ }).click()
+    await agent.getByRole('heading', { name: '安排考前复习' }).waitFor()
+    assert.equal(await agent.getByLabel('日程名称').inputValue(), '复习：期末测验')
+    assert.equal(await agent.getByLabel('12月23日 周三的空档').locator('option').last().innerText(), '09:00–10:00')
+    await click('返回对话')
+    assert.deepEqual(await events(), initial)
+
     await click('新建对话')
     await send('明天 14:00–15:00 英语听力 @图书馆\n后天 09:00–10:00 模拟考试')
     await wait('顺延到下个空档')
@@ -272,7 +319,7 @@ try {
     assert.ok(!await page.evaluate(() => JSON.stringify(localStorage).includes('synthetic-local-test')))
     assert.deepEqual(errors, [])
     await context.close()
-    console.log('PASS: ' + width + 'px · ' + colorScheme + ' · local calendar, 7-day slots, review, conflict shift, undo, model context isolation')
+    console.log('PASS: ' + width + 'px · ' + colorScheme + ' · local calendar, 7-day slots, deadline and exam preparation, review, conflict shift, undo, model context isolation')
   }
   await writeFile(resolve(directory, 'accessibility.json'), JSON.stringify(violations, null, 2))
   assert.deepEqual(violations, [])
